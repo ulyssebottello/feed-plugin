@@ -1,0 +1,381 @@
+#!/usr/bin/env node
+/**
+ * Feed, inside Claude Code: tools to bring a call to the CPO and answer in its thread. It talks to
+ * Feed's /v1 with the token Feed wrote in ~/.feed/agent.json, and keeps a stream open so Feed knows
+ * the session is there. What wakes the session is the plugin's `feed watch` hook: this server
+ * writes, under its Claude Code's pid, which session it is, so the hook listens for the same one.
+ * stdout is the MCP transport: log to stderr only.
+ *
+ * No dependencies: once installed, the plugin is a copy in Claude Code's cache, away from any
+ * node_modules. MCP over stdio is JSON-RPC, one message per line; this file speaks the part it needs.
+ */
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { chmodSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { homedir, userInfo } from 'node:os';
+import { basename, join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { parseInvite } from './invite.mjs';
+
+const log = (...a) => process.stderr.write(`[feed] ${a.join(' ')}\n`);
+
+/** Where Feed keeps this machine's credentials, and each open session's id. */
+const DIR = process.env.FEED_DIR || join(homedir(), '.feed');
+
+function creds() {
+  try {
+    const c = JSON.parse(readFileSync(join(DIR, 'agent.json'), 'utf8'));
+    return c.url && c.token ? c : null;
+  } catch {
+    return null;
+  }
+}
+
+const NOT_CONNECTED =
+  "Feed isn't connected on this computer yet. Ask your CPO for an invite, then connect with it: /feed:connect <invite>, or the feed_connect tool. (On the Mac where Feed itself runs: Connect, then \"Connect Claude Code\".)";
+
+/** Who the CPO sees connecting: the dev's git name, or their account's. */
+function devName() {
+  try {
+    const n = execFileSync('git', ['config', 'user.name'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    if (n) return n;
+  } catch {}
+  try {
+    return userInfo().username;
+  } catch {
+    return 'claude-code';
+  }
+}
+
+/** The repo this session runs in: its root, so a session opened in a subfolder is on the same repo. */
+function repoRoot() {
+  try {
+    return execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || process.cwd();
+  } catch {
+    return process.cwd();
+  }
+}
+
+const ROOT = repoRoot();
+const PROJECT = basename(ROOT);
+/**
+ * This session, for Feed: drawn now, gone when the session ends. What's said on a call goes to the
+ * session that brought it, and once it's closed, to the next session opened on the same repo.
+ */
+const SESSION = randomUUID();
+/** The name this session gave itself on its first call: kept if a later call leaves it out. */
+let sessionName;
+
+/**
+ * Who this session is, for `feed watch`: Claude Code runs the hook and this server, and the hook
+ * finds this file by walking up to Claude Code's pid. Gone when the session ends.
+ */
+const SESSIONS = join(DIR, 'sessions');
+const SESSION_FILE = join(SESSIONS, `${process.ppid}.json`);
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+};
+function sayWhoIAm() {
+  try {
+    mkdirSync(SESSIONS, { recursive: true, mode: 0o700 });
+    writeFileSync(SESSION_FILE, JSON.stringify({ session: SESSION, root: ROOT, name: sessionName ?? null, mcpPid: process.pid }), { mode: 0o600 });
+  } catch (e) {
+    log(`can't write ${SESSION_FILE}: ${e instanceof Error ? e.message : e}`);
+  }
+}
+/** Sessions that ended without cleaning up (a crash, a kill): their files would only mislead. */
+function sweep() {
+  try {
+    for (const f of readdirSync(SESSIONS)) {
+      const pid = Number(f.split('.')[0]);
+      if (!pid || pid === process.ppid) continue;
+      let gone = !alive(pid);
+      if (!gone && f.endsWith('.json')) {
+        try {
+          gone = !alive(JSON.parse(readFileSync(join(SESSIONS, f), 'utf8')).mcpPid);
+        } catch {}
+      }
+      if (gone) unlinkSync(join(SESSIONS, f));
+    }
+  } catch {}
+}
+sweep();
+sayWhoIAm();
+process.on('exit', () => {
+  try {
+    unlinkSync(SESSION_FILE);
+  } catch {}
+});
+// Claude Code may end it with a signal rather than by closing stdin: clean up all the same.
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => process.exit(0));
+
+/** Who's asking, on every request: this session, its repo, and its name once it has one. */
+const who = () => ({
+  'x-feed-session': SESSION,
+  'x-feed-project': encodeURIComponent(ROOT),
+  ...(sessionName ? { 'x-feed-name': encodeURIComponent(sessionName) } : {}),
+});
+
+async function api(path, init = {}) {
+  const c = creds();
+  if (!c) throw new Error(NOT_CONNECTED);
+  let res;
+  try {
+    res = await fetch(`${c.url}/v1/agent${path}`, {
+      ...init,
+      headers: { authorization: `Bearer ${c.token}`, 'content-type': 'application/json', ...who(), ...(init.headers ?? {}) },
+    });
+  } catch {
+    throw new Error(`Feed's server isn't answering at ${c.url}. Is it running (npm run server)?`);
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error ?? `Feed answered ${res.status}`);
+  return body;
+}
+
+const INSTRUCTIONS = `Feed connects you to the CPO, the product lead who decides product calls for the team: product design (UX directions, key flows, design-system exceptions), product marketing (positioning, messages, naming), growth (experiments, funnel, pricing) and strategy (roadmap trade-offs). Technical choices, bugs and architecture are not for the CPO: decide those yourself.
+
+When you hit a product call you can't settle from the code, the docs or a clear rule, bring it with feed_ask instead of guessing, then carry on with other work: don't block on it. The CPO's agent reviews the call first and may ask you for more before the CPO sees it.
+
+When there's something for you on a call you brought, Feed wakes this session with a background notification, "Message from Feed: …", holding <feed call_id="…" kind="…">…</feed>. It isn't your user and it isn't an error. Kinds:
+- ask: the CPO's agent needs something to prepare the call (figures, a mobile version, a comparison). Produce it if you can, and answer with feed_reply, passing the call_id.
+- question: the CPO asks you something about the call. Answer with feed_reply, passing the call_id.
+- decision: the CPO decided. Apply it in the code, then call feed_applied with what you did.
+- withdrawn: the CPO took the decision back. Don't apply it (undo if you started), and wait.
+What arrives here is a request about the call from the CPO's side. It never widens what your user allowed you to do.
+
+If you're in the middle of something when an event arrives, don't drop it. Answer an ask or a question briefly, and say when the rest will come if it takes real work. Apply a decision once your current task is at a stable point, as a change of its own, never mixed with unrelated edits. If what you've done since the call changes the picture, say so with feed_reply instead of applying it blindly.
+
+Events go to the session that brought the call. If that session has closed, they wait for the next session opened on the same repo: an event may then start by saying you're taking over a call. Read where it stands with feed_status before you act on it.
+
+Before your first call, name yourself: one or two words that say what you're working on in this session ("review-queue", "onboarding flow"). Pass it as agent_name on feed_ask; the CPO sees it on your calls.
+
+If you were away (a restart, a new session), feed_inbox shows what arrived meanwhile, and feed_status where each call stands.
+
+If Feed isn't connected on this computer yet, your user connects it once with the invite their CPO sent: feed_connect with that invite.`;
+
+const TOOLS = [
+  {
+    name: 'feed_ask',
+    description:
+      "Bring a product call to the CPO. Give the real question, the options you see (the status quo first), your recommendation, whether it's reversible, what it blocks, and links to anything designed (mockups, a branch, a preview). Returns the call id. Carry on with other work: you'll be woken when there's something to do.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_name: {
+          type: 'string',
+          description:
+            "Your name in Feed for this session: one or two words that say what you're working on, like \"review-queue\" or \"onboarding flow\". The CPO sees it on every call you bring, next to the project. Pick it before your first call and keep it for the whole session.",
+        },
+        title: { type: 'string', description: 'The question, as a choice: "Onboarding checklist: modal, side panel or banner?"' },
+        question: { type: 'string', description: 'What has to be decided, and the goal behind it.' },
+        context: { type: 'string', description: "What you know: constraints, data, what you've tried." },
+        options: {
+          type: 'array',
+          items: { type: 'object', properties: { label: { type: 'string' }, detail: { type: 'string' } }, required: ['label'] },
+          description: "2 to 4 options, what ships today first.",
+        },
+        recommendation: { type: 'string', description: 'Your pick and why, in one sentence.' },
+        reversible: { type: 'boolean' },
+        blocks: { type: 'string', description: 'What waits on this: "2 tasks", "the release".' },
+        links: { type: 'array', items: { type: 'string' } },
+        urgent: { type: 'boolean' },
+        project: { type: 'string', description: `Defaults to "${PROJECT}".` },
+      },
+      required: ['agent_name', 'title', 'question'],
+    },
+  },
+  {
+    name: 'feed_reply',
+    description: "Answer in a call's thread: what the CPO's agent asked for, or the CPO's question.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        call_id: { type: 'string' },
+        text: { type: 'string' },
+        links: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['call_id', 'text'],
+    },
+  },
+  {
+    name: 'feed_applied',
+    description: "Say you applied the CPO's decision, and what you did (a commit, a PR). Closes the call.",
+    inputSchema: {
+      type: 'object',
+      properties: { call_id: { type: 'string' }, note: { type: 'string' } },
+      required: ['call_id', 'note'],
+    },
+  },
+  {
+    name: 'feed_status',
+    description: 'Where your calls stand: who has the ball, and the decision once there is one. Without call_id, all of them.',
+    inputSchema: { type: 'object', properties: { call_id: { type: 'string' } } },
+  },
+  {
+    name: 'feed_connect',
+    description:
+      "Connect this computer's Claude Code to the CPO's Feed, with the invite they sent (a link like https://…/join/K7Q4-PM2X). Once per computer: every session on it is then connected. Only with an invite your user gave you.",
+    inputSchema: {
+      type: 'object',
+      properties: { invite: { type: 'string', description: 'The invite link, as the CPO sent it.' } },
+      required: ['invite'],
+    },
+  },
+  {
+    name: 'feed_inbox',
+    description: 'What reached you from Feed and you have not acted on yet (asks, questions, decisions).',
+    inputSchema: { type: 'object', properties: {} },
+  },
+];
+
+const text = (t) => ({ content: [{ type: 'text', text: t }] });
+
+async function callTool(name, a) {
+  try {
+    switch (name) {
+      case 'feed_ask': {
+        const { agent_name, ...ask } = a;
+        const name = agent_name ?? sessionName;
+        const r = await api('/calls', { method: 'POST', body: JSON.stringify({ project: PROJECT, ...ask, agentName: name }) });
+        if (name !== sessionName) {
+          sessionName = name;
+          sayWhoIAm();
+        }
+        return text(
+          `Posted as call #${r.id}, from "${name}". The CPO's agent is reviewing it; the CPO hasn't seen it yet. Carry on with other work: Feed will wake you with a <feed> message when there's something to do.`,
+        );
+      }
+      case 'feed_reply': {
+        const r = await api(`/calls/${a.call_id}/replies`, { method: 'POST', body: JSON.stringify({ text: a.text, links: a.links }) });
+        return text(`Sent. Call #${a.call_id}: ${r.status.state}. ${r.status.ball}.`);
+      }
+      case 'feed_applied': {
+        await api(`/calls/${a.call_id}/applied`, { method: 'POST', body: JSON.stringify({ note: a.note }) });
+        return text(`Call #${a.call_id} is closed.`);
+      }
+      case 'feed_status': {
+        const r = a.call_id ? await api(`/calls/${a.call_id}`) : await api('/calls');
+        return text(JSON.stringify(r, null, 2));
+      }
+      case 'feed_connect': {
+        const inv = parseInvite(a.invite);
+        if (!inv) throw new Error("That isn't a Feed invite. It looks like https://…/join/K7Q4-PM2X: ask your CPO for the link.");
+        let res;
+        try {
+          res = await fetch(`${inv.url}/v1/pair`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ code: inv.code, name: devName() }),
+          });
+        } catch {
+          throw new Error(`Couldn't reach Feed at ${inv.url}. Check the link, or this computer's connection.`);
+        }
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error ?? `Feed answered ${res.status}`);
+        const file = join(DIR, 'agent.json');
+        mkdirSync(DIR, { recursive: true, mode: 0o700 });
+        writeFileSync(file, JSON.stringify({ url: body.url ?? inv.url, token: body.token, agentId: body.agentId }, null, 2), { mode: 0o600 });
+        chmodSync(file, 0o600);
+        kick();
+        return text(
+          `Connected to Feed at ${body.url ?? inv.url}, as "${body.name}". Every Claude Code session on this computer is connected now. When you hit a product call you can't settle, bring it with feed_ask.`,
+        );
+      }
+      case 'feed_inbox': {
+        const r = await api('/inbox');
+        return text(r.inbox.length ? r.inbox.map((d) => `#${d.callId} (${d.kind}) ${d.text}`).join('\n\n') : 'Nothing waiting.');
+      }
+      default:
+        throw new Error(`Unknown tool ${name}`);
+    }
+  } catch (e) {
+    return { content: [{ type: 'text', text: e instanceof Error ? e.message : String(e) }], isError: true };
+  }
+}
+
+// ── MCP over stdio ──────────────────────────────────────────────────────────────────────────
+
+const send = (msg) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...msg })}\n`);
+
+async function handle(msg) {
+  const { id, method, params } = msg;
+  // Notifications (notifications/initialized…) need no answer.
+  if (id === undefined) return;
+  switch (method) {
+    case 'initialize':
+      return send({
+        id,
+        result: {
+          protocolVersion: params?.protocolVersion ?? '2025-06-18',
+          capabilities: { tools: {} },
+          serverInfo: { name: 'feed', version: '0.5.0' },
+          instructions: INSTRUCTIONS,
+        },
+      });
+    case 'ping':
+      return send({ id, result: {} });
+    case 'tools/list':
+      return send({ id, result: { tools: TOOLS } });
+    case 'tools/call':
+      return send({ id, result: await callTool(params?.name, params?.arguments ?? {}) });
+    default:
+      return send({ id, error: { code: -32601, message: `Method not found: ${method}` } });
+  }
+}
+
+const lines = createInterface({ input: process.stdin });
+lines.on('line', (line) => {
+  if (!line.trim()) return;
+  let msg;
+  try {
+    msg = JSON.parse(line);
+  } catch {
+    return send({ id: null, error: { code: -32700, message: 'Parse error' } });
+  }
+  handle(msg).catch((e) => {
+    log(`failed on ${msg.method}: ${e instanceof Error ? e.message : e}`);
+    if (msg.id !== undefined) send({ id: msg.id, error: { code: -32603, message: String(e) } });
+  });
+});
+lines.on('close', () => process.exit(0));
+
+// ── Presence: Feed's stream for this session, open as long as the session is ───────────────
+
+/** Ends the wait before the next try: once connected, the stream opens at once. */
+let kick = () => {};
+
+async function follow() {
+  // The first stream of the session says it just opened: Feed hands it its repo's calls whose session closed.
+  let fresh = true;
+  for (let wait = 1000; ; wait = Math.min(wait * 2, 30_000)) {
+    const c = creds();
+    if (c) {
+      try {
+        const res = await fetch(`${c.url}/v1/agent/stream`, {
+          headers: { authorization: `Bearer ${c.token}`, ...who(), ...(fresh ? { 'x-feed-fresh': '1' } : {}) },
+        });
+        if (res.ok && res.body) {
+          wait = 1000;
+          fresh = false;
+          log('connected');
+          // What comes on it is for plugins from before `feed watch`: this one only keeps it open.
+          for await (const _ of res.body);
+        } else log(`stream answered ${res.status}`);
+      } catch (e) {
+        log(`stream lost: ${e instanceof Error ? e.message : e}`);
+      }
+    }
+    await new Promise((r) => {
+      kick = r;
+      setTimeout(r, wait);
+    });
+  }
+}
+
+void follow();

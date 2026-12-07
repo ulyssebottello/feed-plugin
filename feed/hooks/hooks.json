@@ -1,0 +1,38 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/feed\" hook", "timeout": 10 },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/feed\" watch",
+            "asyncRewake": true,
+            "timeout": 86400,
+            "rewakeMessage": "Message from Feed:",
+            "rewakeSummary": "Feed: news on your call"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/feed\" end", "timeout": 5 }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/feed\" watch",
+            "asyncRewake": true,
+            "timeout": 86400,
+            "rewakeMessage": "Message from Feed:",
+            "rewakeSummary": "Feed: news on your call"
+          }
+        ]
+      }
+    ]
+  }
+}

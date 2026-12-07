@@ -1,0 +1,15 @@
+{
+  "name": "feed",
+  "owner": {
+    "name": "Feed"
+  },
+  "description": "Feed for Claude Code: bring product calls to your CPO, and act when they decide.",
+  "plugins": [
+    {
+      "name": "feed",
+      "source": "./feed",
+      "description": "Ask your product lead (the CPO) for the product calls your agents can't settle alone, through Feed. You're woken when there's something to do.",
+      "version": "0.5.0"
+    }
+  ]
+}

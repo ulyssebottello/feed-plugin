@@ -1,6 +1,6 @@
 {
   "name": "feed",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Ask your product lead (the CPO) for the product calls your agents can't settle alone, through Feed. You're woken when there's something to do.",
   "author": { "name": "Feed" }
 }

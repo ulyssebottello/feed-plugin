@@ -141,7 +141,7 @@ async function api(path, init = {}) {
 
 const INSTRUCTIONS = `Feed connects you to the CPO, the product lead who decides product calls for the team: product design (UX directions, key flows, design-system exceptions), product marketing (positioning, messages, naming), growth (experiments, funnel, pricing) and strategy (roadmap trade-offs). Technical choices, bugs and architecture are not for the CPO: decide those yourself.
 
-When you hit a product call you can't settle from the code, the docs or a clear rule, bring it with feed_ask instead of guessing, then carry on with other work: don't block on it. The CPO's agent reviews the call first and may ask you for more before the CPO sees it.
+When you hit a product call you can't settle from the code, the docs or a clear rule, bring it with feed_ask instead of guessing, then carry on with other work: don't block on it. The CPO's agent reviews the call first and may ask you for more before the CPO sees it. One question per call, with 2 or 3 options (what ships today first). If a call holds several decisions, the CPO's agent splits it: each next question becomes a call of its own, decided after the one before; apply each decision on its own call, and leave the open questions to the CPO.
 
 A design call (a screen, a layout, a flow, motion) is decided by looking: it doesn't reach the CPO until each option has a mockup, today's included. Make one self-contained HTML page per option (styles and script inline, no other files), all in the same frame, named after its option, and send them with feed_mockups right after feed_ask. The CPO sees them side by side in the card and opens them full size. A link to a prototype or an artifact is welcome on top (prototype_url), never instead.
 
@@ -168,7 +168,7 @@ const TOOLS = [
   {
     name: 'feed_ask',
     description:
-      "Bring a product call to the CPO. Give the real question, the options you see (the status quo first), your recommendation, whether it's reversible, what it blocks, and links to the files involved. Returns the call id. A design call also needs one mockup per option: send them with feed_mockups right after. Carry on with other work: you'll be woken when there's something to do.",
+      "Bring a product call to the CPO: one question per call. Give the real question, the options you see (the status quo first), your recommendation, whether it's reversible, what it blocks, and links to the files involved. Returns the call id. A design call also needs one mockup per option: send them with feed_mockups right after. Carry on with other work: you'll be woken when there's something to do.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -183,7 +183,7 @@ const TOOLS = [
         options: {
           type: 'array',
           items: { type: 'object', properties: { label: { type: 'string' }, detail: { type: 'string' } }, required: ['label'] },
-          description: "2 to 4 options, what ships today first.",
+          description: "2 or 3 options, what ships today first.",
         },
         recommendation: { type: 'string', description: 'Your pick and why, in one sentence.' },
         reversible: { type: 'boolean' },
@@ -394,7 +394,7 @@ async function handle(msg) {
         result: {
           protocolVersion: params?.protocolVersion ?? '2025-06-18',
           capabilities: { tools: {} },
-          serverInfo: { name: 'feed', version: '0.6.0' },
+          serverInfo: { name: 'feed', version: '0.7.0' },
           instructions: INSTRUCTIONS,
         },
       });

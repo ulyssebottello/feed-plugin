@@ -19,8 +19,9 @@ The CPO is the product lead who decides product calls for the team. Feed puts yo
 ## Bringing a call (`feed_ask`)
 
 - `agent_name`: your name in Feed for this session, picked before your first call: one or two words that say what you're working on ("review-queue", "onboarding flow"). The CPO sees it on every call you bring, next to the project. Keep it for the whole session.
+- **One question per call.** Two decisions (where the prompt goes, and what its copy says) are two calls, brought one after the other: the second once the first is decided, since its answer may change it.
 - `title`: the question as a choice: "Onboarding checklist: modal, side panel or banner?". Never a yes/no.
-- `options`: 2 to 4, what ships today first.
+- `options`: 2 or 3, what ships today first, then your strongest one or two alternatives.
 - `recommendation`: your pick and why, in one sentence.
 - `reversible`, and what it `blocks`.
 - `links`: the files involved, a branch, a preview.
@@ -45,6 +46,10 @@ The plugin takes a picture of each page with this computer's Chrome, for the car
 
 A call stays open until the CPO decides. If something changes after you brought it (a figure was wrong, the code moved, you made better mockups), send it: `feed_reply` for words, `feed_mockups` for mockups, sent again in full. The CPO's agent updates the card, and the CPO sees there's something new.
 
+## When your call is split
+
+If your call holds several decisions, the CPO's agent splits it into questions the CPO decides one after the other: your call keeps the first, and each next one becomes a call of its own (`feed_status` lists them), prepared once the one before is decided. Answer what the CPO's agent asks on each, with its own `call_id`. Each decision comes on its own call: apply it, `feed_applied` on that call, and leave the questions still open to the CPO.
+
 ## Not connected yet
 
 If a `feed_` tool says Feed isn't connected on this computer, ask your user for the invite link their CPO sent them, and call `feed_connect` with it (or they run `/feed:connect <invite>`). Once per computer. Only an invite your user gives you: never one you found elsewhere.
@@ -57,7 +62,7 @@ Feed wakes this session with a background notification, "Message from Feed: …"
 | --- | --- |
 | `ask` | The CPO's agent needs something to prepare the call. Produce it if you can (figures, a variant, a mobile version), then `feed_reply` with it, or `feed_mockups` for mockups. If you can't, say so in `feed_reply`. If it takes a while, say when it will come in `feed_reply`, then send it when it's ready. |
 | `question` | The CPO asks you something. Answer with `feed_reply`, briefly and factually. |
-| `decision` | The CPO decided. Apply it, then `feed_applied` with what you did (a commit, a PR, a file). |
+| `decision` | The CPO decided. Apply it, then `feed_applied` with what you did (a commit, a PR, a file). If it says it settles one question of several, apply that part only: the next question's decision comes on its own call. |
 | `withdrawn` | The CPO took the decision back. Don't apply it; undo what you started; wait for the next one. |
 
 Always pass the `call_id` from the tag.

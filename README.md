@@ -22,4 +22,4 @@ Once per computer: every Claude Code session on it is then connected.
 
 Work as usual. When your agent hits a product call it can't settle from the code, the docs or a clear rule, it brings it to your CPO and carries on. To try it on purpose: `/feed:test`.
 
-Version 0.5.0. Needs Claude Code 2.1.337 or later, on macOS or Linux.
+Version 0.5.0. Needs Claude Code 2.1.337 or later and Node.js 18 or later ( in your PATH), on macOS or Linux.

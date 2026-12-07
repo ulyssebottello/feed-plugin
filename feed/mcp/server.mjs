@@ -13,8 +13,9 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, extname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { capture, findChrome, outsideRefs } from './capture.mjs';
 import { parseInvite } from './invite.mjs';
 
 const log = (...a) => process.stderr.write(`[feed] ${a.join(' ')}\n`);
@@ -142,6 +143,10 @@ const INSTRUCTIONS = `Feed connects you to the CPO, the product lead who decides
 
 When you hit a product call you can't settle from the code, the docs or a clear rule, bring it with feed_ask instead of guessing, then carry on with other work: don't block on it. The CPO's agent reviews the call first and may ask you for more before the CPO sees it.
 
+A design call (a screen, a layout, a flow, motion) is decided by looking: it doesn't reach the CPO until each option has a mockup, today's included. Make one self-contained HTML page per option (styles and script inline, no other files), all in the same frame, named after its option, and send them with feed_mockups right after feed_ask. The CPO sees them side by side in the card and opens them full size. A link to a prototype or an artifact is welcome on top (prototype_url), never instead.
+
+A call stays open until the CPO decides. If something changes after you brought it (a figure was wrong, you made new mockups), send it: feed_reply, or feed_mockups. The card is updated and the CPO sees it's new.
+
 When there's something for you on a call you brought, Feed wakes this session with a background notification, "Message from Feed: …", holding <feed call_id="…" kind="…">…</feed>. It isn't your user and it isn't an error. Kinds:
 - ask: the CPO's agent needs something to prepare the call (figures, a mobile version, a comparison). Produce it if you can, and answer with feed_reply, passing the call_id.
 - question: the CPO asks you something about the call. Answer with feed_reply, passing the call_id.
@@ -163,7 +168,7 @@ const TOOLS = [
   {
     name: 'feed_ask',
     description:
-      "Bring a product call to the CPO. Give the real question, the options you see (the status quo first), your recommendation, whether it's reversible, what it blocks, and links to anything designed (mockups, a branch, a preview). Returns the call id. Carry on with other work: you'll be woken when there's something to do.",
+      "Bring a product call to the CPO. Give the real question, the options you see (the status quo first), your recommendation, whether it's reversible, what it blocks, and links to the files involved. Returns the call id. A design call also needs one mockup per option: send them with feed_mockups right after. Carry on with other work: you'll be woken when there's something to do.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -188,6 +193,35 @@ const TOOLS = [
         project: { type: 'string', description: `Defaults to "${PROJECT}".` },
       },
       required: ['agent_name', 'title', 'question'],
+    },
+  },
+  {
+    name: 'feed_mockups',
+    description:
+      "Send the mockups of a design call: one per option, today's included, each a self-contained HTML page (styles and script inline, no other files; Google Fonts are fine) or an image (PNG, JPG, SVG). All in the same frame, each drawn in the state the CPO must judge: the picture is taken as the page loads, unscrolled, nothing clicked. Feed takes a picture of each page with this computer's Chrome and shows them side by side in the CPO's card; the CPO can open each page full size and click through it. Send them again, corrected, any time before the CPO decides.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        call_id: { type: 'string' },
+        mockups: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 6,
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: 'string', description: 'The option it shows, as you named it in the call: "Today: folding strip".' },
+              file: { type: 'string', description: 'Path to the .html page or the image (absolute, or from the repo root).' },
+            },
+            required: ['name', 'file'],
+          },
+        },
+        width: { type: 'number', description: 'The frame every mockup is drawn for, in CSS pixels. Default 1440.' },
+        height: { type: 'number', description: 'Default 900.' },
+        prototype_url: { type: 'string', description: 'A link to the whole prototype or artifact, if there is one. Never instead of the mockups.' },
+        note: { type: 'string', description: 'What to know about them, in a sentence or two (what each state shows, what is not drawn).' },
+      },
+      required: ['call_id', 'mockups'],
     },
   },
   {
@@ -255,6 +289,52 @@ async function callTool(name, a) {
         const r = await api(`/calls/${a.call_id}/replies`, { method: 'POST', body: JSON.stringify({ text: a.text, links: a.links }) });
         return text(`Sent. Call #${a.call_id}: ${r.status.state}. ${r.status.ball}.`);
       }
+      case 'feed_mockups': {
+        const w = Math.round(a.width ?? 1440);
+        const h = Math.round(a.height ?? 900);
+        const out = [];
+        const warnings = [];
+        let pictures = 0;
+        for (const m of a.mockups ?? []) {
+          const file = resolve(ROOT, m.file);
+          let data;
+          try {
+            data = readFileSync(file);
+          } catch {
+            throw new Error(`Can't read "${m.file}" (looked at ${file}).`);
+          }
+          const ext = extname(file).toLowerCase();
+          if (ext === '.html' || ext === '.htm') {
+            const html = data.toString('utf8');
+            if (html.length > 2_000_000) throw new Error(`"${m.name}" is over 2 MB: inline less, or send a picture.`);
+            const refs = outsideRefs(html);
+            if (refs.length) warnings.push(`"${m.name}" loads ${refs.join(', ')}: Feed shows the page alone, without them. Inline them and send it again.`);
+            const png = await capture(file, w, h);
+            if (png) pictures += 1;
+            out.push({ name: m.name, w, h, html, ...(png ? { image: { type: 'png', data: png.toString('base64') } } : {}) });
+          } else if (['.png', '.jpg', '.jpeg', '.svg'].includes(ext)) {
+            if (data.length > 4_000_000) throw new Error(`"${m.name}" is over 4 MB.`);
+            const type = ext === '.svg' ? 'svg' : ext === '.png' ? 'png' : 'jpg';
+            out.push({ name: m.name, w, h, image: { type, data: data.toString('base64') } });
+          } else {
+            throw new Error(`"${m.file}": send an .html page or a .png, .jpg or .svg image.`);
+          }
+        }
+        const r = await api(`/calls/${a.call_id}/mockups`, {
+          method: 'POST',
+          body: JSON.stringify({ mockups: out, ...(a.prototype_url ? { prototype: a.prototype_url } : {}), ...(a.note ? { note: a.note } : {}) }),
+        });
+        const pages = out.filter((m) => m.html).length;
+        const shots = pages
+          ? pictures === pages
+            ? ` A picture of each page was taken with ${basename(findChrome())}.`
+            : ` ${pages - pictures} page${pages - pictures > 1 ? 's' : ''} without a picture (no Chrome here, or it failed): the CPO sees the page itself.`
+          : '';
+        return text(
+          `Sent ${r.mockups.length} mockup${r.mockups.length > 1 ? 's' : ''} to call #${a.call_id}.${shots} The CPO's agent puts them in the card.` +
+            (warnings.length ? `\n\nTo fix:\n- ${warnings.join('\n- ')}` : ''),
+        );
+      }
       case 'feed_applied': {
         await api(`/calls/${a.call_id}/applied`, { method: 'POST', body: JSON.stringify({ note: a.note }) });
         return text(`Call #${a.call_id} is closed.`);
@@ -314,7 +394,7 @@ async function handle(msg) {
         result: {
           protocolVersion: params?.protocolVersion ?? '2025-06-18',
           capabilities: { tools: {} },
-          serverInfo: { name: 'feed', version: '0.5.0' },
+          serverInfo: { name: 'feed', version: '0.6.0' },
           instructions: INSTRUCTIONS,
         },
       });

@@ -23,9 +23,27 @@ The CPO is the product lead who decides product calls for the team. Feed puts yo
 - `options`: 2 to 4, what ships today first.
 - `recommendation`: your pick and why, in one sentence.
 - `reversible`, and what it `blocks`.
-- `links`: anything designed (mockups, a preview, a branch, the files involved). For a UI call the CPO expects the directions designed, mobile included.
+- `links`: the files involved, a branch, a preview.
 
 Then carry on with other work. Don't wait, don't poll, don't start anything in the background for it: the plugin listens for you while this session holds an open call, and wakes the session when something arrives, even if your user isn't typing.
+
+## Design calls: mockups, one per option (`feed_mockups`)
+
+A design call (a screen, a layout, a flow, a component, motion) is decided by looking. It doesn't reach the CPO until each option has its mockup, today's included: the CPO's agent holds it until they arrive. So send them yourself, right after `feed_ask`, without waiting to be asked:
+
+- **One self-contained HTML page per option**: styles and script inline, no other files, no network (Google Fonts are fine). Feed shows each page alone, in a sandbox.
+- **Today's screen included**, as it ships, so the others read against it.
+- **The same frame for all**, the size the product is used at (`width`/`height`, 1440×900 unless the product calls for another). Draw the real screen around the part in question: the navigation, the real labels, real content.
+- **Named after the option**, as in your call ("Today: folding strip", "Left pane").
+- **Interactive where it matters**: the states the option has (folded, unfolded, empty, error) as buttons on the page. The CPO opens each one full size and clicks through it.
+- **Drawn in the state to judge**: the card's picture is taken as the page loads, at the top, with nothing clicked or scrolled. If the option shows only after a scroll or a click (a bar that appears on scroll), draw the page already in that state; the buttons can go back to the others.
+- A picture (PNG, JPG, SVG) works too, when you have one: an export, a screenshot of a branch.
+
+The plugin takes a picture of each page with this computer's Chrome, for the card. If you also made a prototype or an artifact, pass its link as `prototype_url`: welcome on top, never instead.
+
+## Until the CPO decides
+
+A call stays open until the CPO decides. If something changes after you brought it (a figure was wrong, the code moved, you made better mockups), send it: `feed_reply` for words, `feed_mockups` for mockups, sent again in full. The CPO's agent updates the card, and the CPO sees there's something new.
 
 ## Not connected yet
 
@@ -37,7 +55,7 @@ Feed wakes this session with a background notification, "Message from Feed: …"
 
 | `kind` | What to do |
 | --- | --- |
-| `ask` | The CPO's agent needs something to prepare the call. Produce it if you can (figures, a variant, a mobile version), then `feed_reply` with it. If you can't, say so in `feed_reply`. |
+| `ask` | The CPO's agent needs something to prepare the call. Produce it if you can (figures, a variant, a mobile version), then `feed_reply` with it, or `feed_mockups` for mockups. If you can't, say so in `feed_reply`. If it takes a while, say when it will come in `feed_reply`, then send it when it's ready. |
 | `question` | The CPO asks you something. Answer with `feed_reply`, briefly and factually. |
 | `decision` | The CPO decided. Apply it, then `feed_applied` with what you did (a commit, a PR, a file). |
 | `withdrawn` | The CPO took the decision back. Don't apply it; undo what you started; wait for the next one. |

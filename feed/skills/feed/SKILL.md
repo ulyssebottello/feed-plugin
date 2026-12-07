@@ -34,7 +34,8 @@ A design call (a screen, a layout, a flow, a component, motion) is decided by lo
 
 - **One self-contained HTML page per option**: styles and script inline, no other files, no network (Google Fonts are fine). Feed shows each page alone, in a sandbox.
 - **Today's screen included**, as it ships, so the others read against it.
-- **The same frame for all**, the size the product is used at (`width`/`height`, 1440×900 unless the product calls for another). Draw the real screen around the part in question: the navigation, the real labels, real content.
+- **Framed on what changes**: draw only the part of the screen where the options differ, at real size, with just enough around it to place it. For a pay button on long carts: the bottom of the cart with its total and the button, not the whole checkout. The CPO sees the change at a glance instead of looking for it in a page.
+- **The same frame for all** (`width`/`height`, about 900×500 unless the change needs more), with the real labels and real content.
 - **Named after the option**, as in your call ("Today: folding strip", "Left pane").
 - **Interactive where it matters**: the states the option has (folded, unfolded, empty, error) as buttons on the page. The CPO opens each one full size and clicks through it.
 - **Drawn in the state to judge**: the card's picture is taken as the page loads, at the top, with nothing clicked or scrolled. If the option shows only after a scroll or a click (a bar that appears on scroll), draw the page already in that state; the buttons can go back to the others.

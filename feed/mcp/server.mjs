@@ -143,7 +143,7 @@ const INSTRUCTIONS = `Feed connects you to the CPO, the product lead who decides
 
 When you hit a product call you can't settle from the code, the docs or a clear rule, bring it with feed_ask instead of guessing, then carry on with other work: don't block on it. The CPO's agent reviews the call first and may ask you for more before the CPO sees it. One question per call, with 2 or 3 options (what ships today first). If a call holds several decisions, the CPO's agent splits it: each next question becomes a call of its own, decided after the one before; apply each decision on its own call, and leave the open questions to the CPO.
 
-A design call (a screen, a layout, a flow, motion) is decided by looking: it doesn't reach the CPO until each option has a mockup, today's included. Make one self-contained HTML page per option (styles and script inline, no other files), all in the same frame, named after its option, and send them with feed_mockups right after feed_ask. The CPO sees them side by side in the card and opens them full size. A link to a prototype or an artifact is welcome on top (prototype_url), never instead.
+A design call (a screen, a layout, a flow, motion) is decided by looking: it doesn't reach the CPO until each option has a mockup, today's included. Make one self-contained HTML page per option (styles and script inline, no other files), framed on what changes between the options (the part of the screen where they differ, not the whole page), all in the same frame, named after its option, and send them with feed_mockups right after feed_ask. The CPO sees them side by side in the card and opens them full size. A link to a prototype or an artifact is welcome on top (prototype_url), never instead.
 
 A call stays open until the CPO decides. If something changes after you brought it (a figure was wrong, you made new mockups), send it: feed_reply, or feed_mockups. The card is updated and the CPO sees it's new.
 
@@ -198,7 +198,7 @@ const TOOLS = [
   {
     name: 'feed_mockups',
     description:
-      "Send the mockups of a design call: one per option, today's included, each a self-contained HTML page (styles and script inline, no other files; Google Fonts are fine) or an image (PNG, JPG, SVG). All in the same frame, each drawn in the state the CPO must judge: the picture is taken as the page loads, unscrolled, nothing clicked. Feed takes a picture of each page with this computer's Chrome and shows them side by side in the CPO's card; the CPO can open each page full size and click through it. Send them again, corrected, any time before the CPO decides.",
+      "Send the mockups of a design call: one per option, today's included, each a self-contained HTML page (styles and script inline, no other files; Google Fonts are fine) or an image (PNG, JPG, SVG). Each framed on what changes: the part of the screen where the options differ, at real size, with just enough around it to place it, not the whole page. All in the same frame, each drawn in the state the CPO must judge: the picture is taken as the page loads, unscrolled, nothing clicked. Feed takes a picture of each page with this computer's Chrome and shows them side by side in the CPO's card; the CPO can open each page full size and click through it. Send them again, corrected, any time before the CPO decides.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -216,8 +216,8 @@ const TOOLS = [
             required: ['name', 'file'],
           },
         },
-        width: { type: 'number', description: 'The frame every mockup is drawn for, in CSS pixels. Default 1440.' },
-        height: { type: 'number', description: 'Default 900.' },
+        width: { type: 'number', description: 'The frame every mockup is drawn for, in CSS pixels: the part that changes, about 900. Default 1440.' },
+        height: { type: 'number', description: 'About 500 for the part that changes. Default 900.' },
         prototype_url: { type: 'string', description: 'A link to the whole prototype or artifact, if there is one. Never instead of the mockups.' },
         note: { type: 'string', description: 'What to know about them, in a sentence or two (what each state shows, what is not drawn).' },
       },
@@ -394,7 +394,7 @@ async function handle(msg) {
         result: {
           protocolVersion: params?.protocolVersion ?? '2025-06-18',
           capabilities: { tools: {} },
-          serverInfo: { name: 'feed', version: '0.7.0' },
+          serverInfo: { name: 'feed', version: '0.7.1' },
           instructions: INSTRUCTIONS,
         },
       });

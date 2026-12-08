@@ -143,7 +143,7 @@ const INSTRUCTIONS = `Feed connects you to the CPO, the product lead who decides
 
 When you hit a product call you can't settle from the code, the docs or a clear rule, bring it with feed_ask instead of guessing, then carry on with other work: don't block on it. The CPO's agent reviews the call first and may ask you for more before the CPO sees it. One question per call, with 2 or 3 options (what ships today first). If a call holds several decisions, the CPO's agent splits it: each next question becomes a call of its own, decided after the one before; apply each decision on its own call, and leave the open questions to the CPO.
 
-A design call (a screen, a layout, a flow, motion) is decided by looking: it doesn't reach the CPO until each option has a mockup, today's included. Make one self-contained HTML page per option (styles and script inline, no other files), framed on what changes between the options (the part of the screen where they differ, not the whole page), all in the same frame, named after its option, and send them with feed_mockups right after feed_ask. The CPO sees them side by side in the card and opens them full size. A link to a prototype or an artifact is welcome on top (prototype_url), never instead.
+A design call (a screen, a layout, a flow, motion) is decided by looking: it doesn't reach the CPO until each option has a mockup, today's included. Make one self-contained HTML page per option (styles and script inline, no other files), framed on what changes between the options (the part of the screen where they differ, not the whole page), all in the same frame, named after its option. Say so on feed_ask (mockups_coming) and send them with feed_mockups right after: the CPO's agent waits for them before it starts. The CPO sees them side by side in the card and opens them full size. A link to a prototype or an artifact is welcome on top (prototype_url), never instead.
 
 A call stays open until the CPO decides. If something changes after you brought it (a figure was wrong, you made new mockups), send it: feed_reply, or feed_mockups. The card is updated and the CPO sees it's new.
 
@@ -168,7 +168,7 @@ const TOOLS = [
   {
     name: 'feed_ask',
     description:
-      "Bring a product call to the CPO: one question per call. Give the real question, the options you see (the status quo first), your recommendation, whether it's reversible, what it blocks, and links to the files involved. Returns the call id. A design call also needs one mockup per option: send them with feed_mockups right after. Carry on with other work: you'll be woken when there's something to do.",
+      "Bring a product call to the CPO: one question per call. Give the real question, the options you see (the status quo first), your recommendation, whether it's reversible, what it blocks, and links to the files involved. Returns the call id. A design call also needs one mockup per option: set mockups_coming, then send them with feed_mockups right after. Carry on with other work: you'll be woken when there's something to do.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -190,6 +190,11 @@ const TOOLS = [
         blocks: { type: 'string', description: 'What waits on this: "2 tasks", "the release".' },
         links: { type: 'array', items: { type: 'string' } },
         urgent: { type: 'boolean' },
+        mockups_coming: {
+          type: 'boolean',
+          description:
+            "A design call: true when you send its mockups with feed_mockups right after. The CPO's agent waits for them instead of asking for them (up to 10 minutes).",
+        },
         project: { type: 'string', description: `Defaults to "${PROJECT}".` },
       },
       required: ['agent_name', 'title', 'question'],
@@ -274,15 +279,22 @@ async function callTool(name, a) {
   try {
     switch (name) {
       case 'feed_ask': {
-        const { agent_name, ...ask } = a;
+        const { agent_name, mockups_coming, ...ask } = a;
         const name = agent_name ?? sessionName;
-        const r = await api('/calls', { method: 'POST', body: JSON.stringify({ project: PROJECT, ...ask, agentName: name }) });
+        const r = await api('/calls', {
+          method: 'POST',
+          body: JSON.stringify({ project: PROJECT, ...ask, agentName: name, ...(mockups_coming ? { mockupsComing: true } : {}) }),
+        });
         if (name !== sessionName) {
           sessionName = name;
           sayWhoIAm();
         }
         return text(
-          `Posted as call #${r.id}, from "${name}". The CPO's agent is reviewing it; the CPO hasn't seen it yet. Carry on with other work: Feed will wake you with a <feed> message when there's something to do.`,
+          `Posted as call #${r.id}, from "${name}". ` +
+            (mockups_coming
+              ? `The CPO's agent starts on it once your mockups are in: send them now with feed_mockups (call_id "${r.id}"). Then carry on with other work`
+              : "The CPO's agent is reviewing it; the CPO hasn't seen it yet. Carry on with other work") +
+            ": Feed will wake you with a <feed> message when there's something to do.",
         );
       }
       case 'feed_reply': {
@@ -394,7 +406,7 @@ async function handle(msg) {
         result: {
           protocolVersion: params?.protocolVersion ?? '2025-06-18',
           capabilities: { tools: {} },
-          serverInfo: { name: 'feed', version: '0.7.1' },
+          serverInfo: { name: 'feed', version: '0.7.2' },
           instructions: INSTRUCTIONS,
         },
       });

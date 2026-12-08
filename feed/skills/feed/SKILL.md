@@ -25,12 +25,13 @@ The CPO is the product lead who decides product calls for the team. Feed puts yo
 - `recommendation`: your pick and why, in one sentence.
 - `reversible`, and what it `blocks`.
 - `links`: the files involved, a branch, a preview.
+- `mockups_coming`: true on a design call, when its mockups follow (below).
 
 Then carry on with other work. Don't wait, don't poll, don't start anything in the background for it: the plugin listens for you while this session holds an open call, and wakes the session when something arrives, even if your user isn't typing.
 
 ## Design calls: mockups, one per option (`feed_mockups`)
 
-A design call (a screen, a layout, a flow, a component, motion) is decided by looking. It doesn't reach the CPO until each option has its mockup, today's included: the CPO's agent holds it until they arrive. So send them yourself, right after `feed_ask`, without waiting to be asked:
+A design call (a screen, a layout, a flow, a component, motion) is decided by looking. It doesn't reach the CPO until each option has its mockup, today's included. So send them yourself, without waiting to be asked: set `mockups_coming` on `feed_ask`, then send them with `feed_mockups` right after. The CPO's agent waits for them before it starts (up to 10 minutes; past that, it starts without them and asks for them). What to send:
 
 - **One self-contained HTML page per option**: styles and script inline, no other files, no network (Google Fonts are fine). Feed shows each page alone, in a sandbox.
 - **Today's screen included**, as it ships, so the others read against it.

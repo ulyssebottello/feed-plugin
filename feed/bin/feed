@@ -231,7 +231,15 @@ if (cmd === 'end') {
 
 if (cmd === 'hook') {
   // Never block or fail a session start: say nothing when there's nothing to say.
-  if (!creds) process.exit(0);
+  // Installed but not connected yet: tell the dev, at each session start until they do.
+  if (!creds) {
+    console.log(
+      JSON.stringify({
+        systemMessage: 'Feed is installed. Connect it once: run /feed:connect with the invite link your CPO sent you.',
+      }),
+    );
+    process.exit(0);
+  }
   try {
     const r = await api('/calls');
     const open = r.calls.filter((c) => c.state !== 'applied');

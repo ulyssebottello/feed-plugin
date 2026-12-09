@@ -409,7 +409,7 @@ async function handle(msg) {
         result: {
           protocolVersion: params?.protocolVersion ?? '2025-06-18',
           capabilities: { tools: {} },
-          serverInfo: { name: 'feed', version: '0.8.0' },
+          serverInfo: { name: 'feed', version: '0.8.1' },
           instructions: INSTRUCTIONS,
         },
       });

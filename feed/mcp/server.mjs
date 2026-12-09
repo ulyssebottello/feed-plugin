@@ -18,8 +18,15 @@ import { createInterface } from 'node:readline';
 import { capture, findChrome, outsideRefs } from './capture.mjs';
 import { parseInvite } from './invite.mjs';
 import { turnOnAutoUpdate } from './autoupdate.mjs';
+import { repoOf } from './repo.mjs';
 
 const log = (...a) => process.stderr.write(`[feed] ${a.join(' ')}\n`);
+
+/**
+ * The card feed_ask sends: the schema Feed checks it against, generated from Feed's contract
+ * (`npm run card-schema`), so the agent is asked for exactly the card Feed takes.
+ */
+const { $schema: _draft, ...CARD } = JSON.parse(readFileSync(new URL('./card.schema.json', import.meta.url), 'utf8'));
 
 /** Where Feed keeps this machine's credentials, and each open session's id. */
 const DIR = process.env.FEED_DIR || join(homedir(), '.feed');
@@ -49,16 +56,13 @@ function devName() {
   }
 }
 
-/** The repo this session runs in: its root, so a session opened in a subfolder is on the same repo. */
-function repoRoot() {
-  try {
-    return execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || process.cwd();
-  } catch {
-    return process.cwd();
-  }
-}
-
-const ROOT = repoRoot();
+/**
+ * The repo this session runs in: its main folder, the same from a subfolder or any of its
+ * worktrees. `HERE` is the worktree itself, where the session's files are.
+ */
+const REPO = repoOf();
+const ROOT = REPO.root;
+const HERE = REPO.here;
 const PROJECT = basename(ROOT);
 /**
  * This session, for Feed: drawn now, gone when the session ends. What's said on a call goes to the
@@ -85,7 +89,11 @@ const alive = (pid) => {
 function sayWhoIAm() {
   try {
     mkdirSync(SESSIONS, { recursive: true, mode: 0o700 });
-    writeFileSync(SESSION_FILE, JSON.stringify({ session: SESSION, root: ROOT, name: sessionName ?? null, mcpPid: process.pid }), { mode: 0o600 });
+    writeFileSync(
+      SESSION_FILE,
+      JSON.stringify({ session: SESSION, root: ROOT, here: HERE, branch: REPO.branch, name: sessionName ?? null, mcpPid: process.pid }),
+      { mode: 0o600 },
+    );
   } catch (e) {
     log(`can't write ${SESSION_FILE}: ${e instanceof Error ? e.message : e}`);
   }
@@ -116,10 +124,12 @@ process.on('exit', () => {
 // Claude Code may end it with a signal rather than by closing stdin: clean up all the same.
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => process.exit(0));
 
-/** Who's asking, on every request: this session, its repo, and its name once it has one. */
+/** Who's asking, on every request: this session, its repo, where in it, and its name once it has one. */
 const who = () => ({
   'x-feed-session': SESSION,
   'x-feed-project': encodeURIComponent(ROOT),
+  'x-feed-worktree': encodeURIComponent(HERE),
+  ...(REPO.branch ? { 'x-feed-branch': encodeURIComponent(REPO.branch) } : {}),
   ...(sessionName ? { 'x-feed-name': encodeURIComponent(sessionName) } : {}),
 });
 
@@ -142,11 +152,11 @@ async function api(path, init = {}) {
 
 const INSTRUCTIONS = `Feed connects you to the CPO, the product lead who decides product calls for the team: product design (UX directions, key flows, design-system exceptions), product marketing (positioning, messages, naming), growth (experiments, funnel, pricing) and strategy (roadmap trade-offs). Technical choices, bugs and architecture are not for the CPO: decide those yourself.
 
-When you hit a product call you can't settle from the code, the docs or a clear rule, bring it with feed_ask instead of guessing, then carry on with other work: don't block on it. You write the card the CPO decides on yourself: one question, 2 or 3 options (what ships today first), your pick and what it costs. Feed checks it at once: if something doesn't hold, the errors come back in feed_ask's answer; fix them and send it again. Two decisions are two calls: the second once the first is decided.
+When you hit a product call you can't settle from the code, the docs or a clear rule, bring it with feed_ask instead of guessing, then carry on with other work: don't block on it. You write the card the CPO decides on yourself, as the feed skill says: its type (intent, design, text, data or question), the question, the one fact that decides, 2 or 3 options, your pick and what it costs. What ships today is shown apart, as the baseline: it's never an option. Feed checks the card at once: if something doesn't hold, all the errors come back in feed_ask's answer; fix them and send it again. Two decisions are two calls: the second once the first is decided.
 
-A design call (kind ui or motion: a screen, a layout, a flow, motion) is decided by looking: it doesn't reach the CPO until each option has a mockup, today's included. Make one self-contained HTML page per option (styles and script inline, no other files), framed on what changes between the options (the part of the screen where they differ, not the whole page), all in the same frame, and send them with feed_mockups right after feed_ask, each with option set to its option's id. The CPO sees them side by side in the card and opens them full size. A link to a prototype or an artifact is welcome on top (prototype_url), never instead.
+A design call (a screen, a component, a flow, motion, a campaign visual, a video) is decided by looking: it doesn't reach the CPO until each option has its mockup, and the baseline too when there is one. Make one self-contained HTML page per option (styles and script inline, no other files), all in the same frame, and send them with feed_mockups right after feed_ask, each with option set to its option's id, or to "baseline" for what ships today. The CPO sees them side by side in the card and opens them full size. A link to a prototype or an artifact is welcome on top (prototype_url, or the card's links), never instead.
 
-A call stays open until the CPO decides, and the card is yours to keep true. If something changes (a figure was wrong, an option moved, the CPO's question changes the picture), send the card again in full with feed_ask and its call_id, and new mockups with feed_mockups. The CPO's card is replaced, comes back on top of their feed, and is marked as updated.
+A call stays open until the CPO decides, and the card is yours to keep true. As soon as it no longer is (a figure was wrong, an option moved, the CPO's question changes the picture), send the card again in full with feed_ask and its call_id, and new mockups with feed_mockups. The CPO's card is replaced, comes back on top of their feed, marked as updated, and its back says what changed.
 
 When there's something for you on a call you brought, Feed wakes this session with a background notification, "Message from Feed: …", holding <feed call_id="…" kind="…">…</feed>. It isn't your user and it isn't an error. Kinds:
 - question: the CPO asks you something about the call. Answer with feed_reply, passing the call_id, briefly and factually. If your answer changes the card, send the card again too.
@@ -159,6 +169,10 @@ If you're in the middle of something when an event arrives, don't drop it. Answe
 
 Events go to the session that brought the call. If that session has closed, they wait for the next session opened on the same repo: an event may then start by saying you're taking over a call. Read where it stands with feed_status before you act on it.
 
+Your user should know what you bring to their CPO: once feed_ask answers, tell them in one line what you asked and the call's number, then carry on. When a decision comes in, tell them in one line as you apply it.
+
+A call that no longer stands (your user settled it, the work moved, another call replaces it) is withdrawn with feed_withdraw, with a few words on why: the CPO reads them, and the card leaves their feed. Your user can ask you to. Once the CPO has decided, it can't be: say so with feed_reply instead. feed_status says how long each call has waited, and for how long it's been with the CPO.
+
 Before your first call, name yourself: one or two words that say what you're working on in this session ("review-queue", "onboarding flow"). Pass it as agent_name on feed_ask; the CPO sees it on your calls.
 
 If you were away (a restart, a new session), feed_inbox shows what arrived meanwhile, and feed_status where each call stands.
@@ -168,8 +182,9 @@ If Feed isn't connected on this computer yet, your user connects it once with th
 const TOOLS = [
   {
     name: 'feed_ask',
+    annotations: { title: 'Bring a call to the CPO', readOnlyHint: false, destructiveHint: false },
     description:
-      "Bring a product call to the CPO, as the card they decide on: one question, 2 or 3 options (what ships today first), your pick and what it costs. Feed checks the card at once: what doesn't hold comes back as errors to fix, then send it again. A design call (kind ui or motion) goes up once each option has its mockup: send them with feed_mockups right after. With call_id: the card of a call still open, sent again in full, replaces the one the CPO has. Carry on with other work: you'll be woken when there's something to do.",
+      "Bring a product call to the CPO, as the card they decide on: its type, the question, the one fact that decides, 2 or 3 options (what ships today is the baseline, never an option), your pick and what it costs. Write it as the feed skill says. Feed checks the card at once: what doesn't hold comes back as errors, all at once; fix them and send it again. A design card goes up once each option has its mockup, and the baseline too: send them with feed_mockups right after. With call_id: the card of a call still open, sent again in full, replaces the one the CPO has. Carry on with other work: you'll be woken when there's something to do.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -179,78 +194,7 @@ const TOOLS = [
             "Your name in Feed for this session: one or two words that say what you're working on, like \"review-queue\" or \"onboarding flow\". The CPO sees it on every call you bring, next to the project. Pick it before your first call and keep it for the whole session.",
         },
         call_id: { type: 'string', description: 'Only to send the card of a call you already brought again, in full: it replaces the one the CPO has.' },
-        card: {
-          type: 'object',
-          description: 'The card the CPO decides on. Every text has a ceiling: write within it.',
-          properties: {
-            kind: {
-              type: 'string',
-              enum: ['ui', 'motion', 'copy', 'data', 'experiment', 'strategy', 'prioritization', 'marketing', 'knowledge'],
-              description: 'What the call is about. ui and motion are decided by looking: each option needs its mockup.',
-            },
-            title: {
-              type: 'string',
-              maxLength: 64,
-              description: 'The question as a choice between the options, never a yes/no: "Onboarding checklist: banner, side panel or modal?"',
-            },
-            tldr: {
-              type: 'string',
-              maxLength: 160,
-              description: 'Your goal, or the situation that raises the call, in one or two short sentences. Never the method or the sources.',
-            },
-            options: {
-              type: 'array',
-              minItems: 2,
-              maxItems: 3,
-              description: "2 or 3, today's first (today: true), then your strongest one or two alternatives. Real options, each with its edge: never a mix made to please everyone.",
-              items: {
-                type: 'object',
-                properties: {
-                  id: { type: 'string', description: 'Short, lowercase letters, digits and dashes: "panel", "modal".' },
-                  label: { type: 'string', maxLength: 28, description: 'A name for the option, not a sentence: "Side panel".' },
-                  detail: { type: 'string', maxLength: 64, description: 'What it is, in one short sentence, in the same turn of phrase for every option.' },
-                  today: { type: 'boolean', description: 'true on what ships today, the first option.' },
-                },
-                required: ['id', 'label', 'detail'],
-              },
-            },
-            recommendation: {
-              type: 'object',
-              properties: {
-                optionId: { type: 'string', description: 'The id of your pick.' },
-                tradeoff: {
-                  type: 'string',
-                  maxLength: 120,
-                  description: 'What your pick gets and gives up, read after its name: "Less visible than a modal, but it never blocks the work." If two options are even, say so, and what would tip it.',
-                },
-                basis: { type: 'string', maxLength: 160, description: 'What it rests on, in a few words: figures, a test, the files you read.' },
-                confidence: { type: 'number', minimum: 0, maximum: 1, description: '0.75 and up: confident. 0.6 to 0.75: fairly sure. Below: unsure. Be honest.' },
-              },
-              required: ['optionId', 'tradeoff', 'confidence'],
-            },
-            judgment: {
-              type: 'object',
-              description: 'Why this is for the CPO and not for you.',
-              properties: {
-                kind: { type: 'string', enum: ['taste', 'tradeoff', 'precedent', 'unclear', 'context'] },
-                why: { type: 'string', maxLength: 90, description: 'The reason in a few words.' },
-              },
-              required: ['kind', 'why'],
-            },
-            reversible: { type: 'boolean', description: 'Whether it can be undone easily once shipped.' },
-            undoWhy: { type: 'string', maxLength: 60, description: 'Why it is hard to undo. Required when not reversible.' },
-            wrongIf: {
-              type: 'string',
-              maxLength: 140,
-              description: 'What would make us revisit, set now: a signal, a threshold, a date, and what we would do. Required when not reversible.',
-            },
-            urgent: { type: 'boolean' },
-            stake: { type: 'string', maxLength: 60, description: 'What waiting costs. Required when urgent.' },
-            gap: { type: 'string', maxLength: 120, description: "What you couldn't check before sending it, in one line." },
-          },
-          required: ['kind', 'title', 'tldr', 'options', 'recommendation', 'judgment', 'reversible'],
-        },
-        links: { type: 'array', items: { type: 'string' }, description: 'The files involved, a branch, a preview.' },
+        card: { ...CARD, description: 'The card the CPO decides on. Every text has a ceiling: write within it.' },
         project: { type: 'string', description: `Defaults to "${PROJECT}".` },
       },
       required: ['agent_name', 'card'],
@@ -258,8 +202,9 @@ const TOOLS = [
   },
   {
     name: 'feed_mockups',
+    annotations: { title: "Send a design call's mockups", readOnlyHint: false, destructiveHint: false },
     description:
-      "Send the mockups of a design call: one per option, today's included, each a self-contained HTML page (styles and script inline, no other files; Google Fonts are fine) or an image (PNG, JPG, SVG). Each framed on what changes: the part of the screen where the options differ, at real size, with just enough around it to place it, not the whole page. All in the same frame, each drawn in the state the CPO must judge: the picture is taken as the page loads, unscrolled, nothing clicked. Feed takes a picture of each page with this computer's Chrome and shows them side by side in the CPO's card; the CPO can open each page full size and click through it. Send them again, corrected, any time before the CPO decides.",
+      "Send the mockups of a design call: one per option, and one for what ships today when the card has a baseline. Each a self-contained HTML page (styles and script inline, no other files; Google Fonts are fine) or an image (PNG, JPG, SVG). A page (visual page) is the whole screen, 1440×900. Anything else is framed on what changes: the part of the screen where the options differ, at real size, with just enough around it to place it. All in the same frame, each drawn in the state the CPO must judge: the picture is taken as the page loads, unscrolled, nothing clicked. Feed takes a picture of each page with this computer's Chrome and shows them side by side in the CPO's card; the CPO can open each page full size and click through it. Send them again, corrected, any time before the CPO decides.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -271,15 +216,15 @@ const TOOLS = [
           items: {
             type: 'object',
             properties: {
-              name: { type: 'string', description: 'The option it shows, as named on the card: "Today: folding strip".' },
-              option: { type: 'string', description: "The id of the option it shows, as on the card: \"panel\"." },
+              name: { type: 'string', description: 'The option it shows, as named on the card: "Side panel". "Today" for the baseline.' },
+              option: { type: 'string', description: 'The id of the option it shows, as on the card: "panel". "baseline" for what ships today.' },
               file: { type: 'string', description: 'Path to the .html page or the image (absolute, or from the repo root).' },
             },
             required: ['name', 'file'],
           },
         },
-        width: { type: 'number', description: 'The frame every mockup is drawn for, in CSS pixels: the part that changes, about 900. Default 1440.' },
-        height: { type: 'number', description: 'About 500 for the part that changes. Default 900.' },
+        width: { type: 'number', description: 'The frame every mockup is drawn for, in CSS pixels: 1440 for a page, about 900 for the part that changes. Default 1440.' },
+        height: { type: 'number', description: '900 for a page, about 500 for the part that changes. Default 900.' },
         prototype_url: { type: 'string', description: 'A link to the whole prototype or artifact, if there is one. Never instead of the mockups.' },
         note: { type: 'string', description: 'What to know about them, in a sentence or two (what each state shows, what is not drawn).' },
       },
@@ -288,6 +233,7 @@ const TOOLS = [
   },
   {
     name: 'feed_reply',
+    annotations: { title: "Answer in a call's thread", readOnlyHint: false, destructiveHint: false },
     description: "Answer in a call's thread: the CPO's question, or what was asked of you on the call. If your answer changes the card, send the card again with feed_ask and its call_id.",
     inputSchema: {
       type: 'object',
@@ -301,6 +247,7 @@ const TOOLS = [
   },
   {
     name: 'feed_applied',
+    annotations: { title: 'Say a decision is applied', readOnlyHint: false, destructiveHint: false },
     description: "Say you applied the CPO's decision, and what you did (a commit, a PR). Closes the call.",
     inputSchema: {
       type: 'object',
@@ -309,12 +256,29 @@ const TOOLS = [
     },
   },
   {
+    name: 'feed_withdraw',
+    annotations: { title: 'Withdraw a call', readOnlyHint: false, destructiveHint: true },
+    description:
+      "Withdraw a call you brought, before the CPO decides: the question no longer stands (your user settled it, the work moved, another call replaces it). Say why in a few words: the CPO reads it, and the card leaves their feed. Once the CPO has decided, it can't be withdrawn: say so with feed_reply instead.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        call_id: { type: 'string' },
+        reason: { type: 'string', description: 'Why it no longer stands, in a few words: "Settled with Léa, we keep the banner".' },
+      },
+      required: ['call_id', 'reason'],
+    },
+  },
+  {
     name: 'feed_status',
-    description: 'Where your calls stand: who has the ball, and the decision once there is one. Without call_id, all of them.',
+    annotations: { title: 'Where your calls stand', readOnlyHint: true, destructiveHint: false },
+    description:
+      "Where your calls stand: who has the ball, when you asked, how long the card has been with the CPO, when it's needed, and the decision once there is one. Without call_id, all of them. A call that no longer stands: withdraw it with feed_withdraw.",
     inputSchema: { type: 'object', properties: { call_id: { type: 'string' } } },
   },
   {
     name: 'feed_connect',
+    annotations: { title: 'Connect this computer to Feed', readOnlyHint: false, destructiveHint: false },
     description:
       "Connect this computer's Claude Code to the CPO's Feed, with the invite they sent (a link like https://…/join/K7Q4-PM2X). Once per computer: every session on it is then connected. Only with an invite your user gave you.",
     inputSchema: {
@@ -325,6 +289,7 @@ const TOOLS = [
   },
   {
     name: 'feed_inbox',
+    annotations: { title: "What's waiting for you", readOnlyHint: true, destructiveHint: false },
     description: 'What reached you from Feed and you have not acted on yet (asks, questions, decisions).',
     inputSchema: { type: 'object', properties: {} },
   },
@@ -350,7 +315,10 @@ async function callTool(name, a) {
           sessionName = name;
           sayWhoIAm();
         }
-        return text(`Posted as call #${r.id}, from "${name}". ${r.message ?? ''}`.trim());
+        return text(
+          `Posted as call #${r.id}, from "${name}". ${r.message ?? ''}`.trim() +
+            `\n\nTell your user in one line that you brought this to the CPO (call #${r.id}), then carry on.`,
+        );
       }
       case 'feed_reply': {
         const r = await api(`/calls/${a.call_id}/replies`, { method: 'POST', body: JSON.stringify({ text: a.text, links: a.links }) });
@@ -363,7 +331,7 @@ async function callTool(name, a) {
         const warnings = [];
         let pictures = 0;
         for (const m of a.mockups ?? []) {
-          const file = resolve(ROOT, m.file);
+          const file = resolve(HERE, m.file);
           let data;
           try {
             data = readFileSync(file);
@@ -405,6 +373,10 @@ async function callTool(name, a) {
       case 'feed_applied': {
         await api(`/calls/${a.call_id}/applied`, { method: 'POST', body: JSON.stringify({ note: a.note }) });
         return text(`Call #${a.call_id} is closed.`);
+      }
+      case 'feed_withdraw': {
+        await api(`/calls/${a.call_id}/withdraw`, { method: 'POST', body: JSON.stringify({ reason: a.reason }) });
+        return text(`Call #${a.call_id} is withdrawn: it left the CPO's feed, with your reason.`);
       }
       case 'feed_status': {
         const r = a.call_id ? await api(`/calls/${a.call_id}`) : await api('/calls');
@@ -463,7 +435,7 @@ async function handle(msg) {
         result: {
           protocolVersion: params?.protocolVersion ?? '2025-06-18',
           capabilities: { tools: {} },
-          serverInfo: { name: 'feed', version: '0.9.0' },
+          serverInfo: { name: 'feed', version: '0.12.0' },
           instructions: INSTRUCTIONS,
         },
       });

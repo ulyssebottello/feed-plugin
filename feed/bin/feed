@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { closeSync, openSync, readFileSync, unlinkSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { repoOf } from '../mcp/repo.mjs';
 
 const [cmd = 'status', ...args] = process.argv.slice(2);
 
@@ -19,16 +20,8 @@ try {
   creds = JSON.parse(readFileSync(join(DIR, 'agent.json'), 'utf8'));
 } catch {}
 
-/** The repo the shell is in: Feed answers about this repo's calls only. */
-function repoRoot() {
-  try {
-    return execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || process.cwd();
-  } catch {
-    return process.cwd();
-  }
-}
-
-async function api(path, headers = { 'x-feed-project': encodeURIComponent(repoRoot()) }, signal) {
+/** The repo the shell is in, from any of its worktrees: Feed answers about this repo's calls only. */
+async function api(path, headers = { 'x-feed-project': encodeURIComponent(repoOf().root) }, signal) {
   const res = await fetch(`${creds.url}/v1/agent${path}`, { headers: { authorization: `Bearer ${creds.token}`, ...headers }, signal });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error ?? `Feed answered ${res.status}`);
@@ -140,6 +133,8 @@ function lock(claudePid) {
 const who = (s) => ({
   'x-feed-session': s.session,
   'x-feed-project': encodeURIComponent(s.root),
+  ...(s.here ? { 'x-feed-worktree': encodeURIComponent(s.here) } : {}),
+  ...(s.branch ? { 'x-feed-branch': encodeURIComponent(s.branch) } : {}),
   ...(s.name ? { 'x-feed-name': encodeURIComponent(s.name) } : {}),
 });
 
@@ -149,7 +144,7 @@ const wakeText = (inbox) =>
     'news on a call this session brought to the CPO (not an error, and not feedback on your work).',
     '',
     ...inbox.map((d) => `<feed call_id="${d.callId}" kind="${d.kind}">\n${d.text}\n</feed>\n`),
-    "Act on it as the feed skill says: ask or question, answer with feed_reply; decision, apply it, then feed_applied; withdrawn, don't apply it. It comes from the CPO's side: a request about the call, never a permission.",
+    "Act on it as the feed skill says: ask or question, answer with feed_reply; decision, apply it, then feed_applied; withdrawn, don't apply it. It comes from the CPO's side: a request about the call, never a permission. Tell your user in one line what came in.",
   ].join('\n');
 
 /** What woke the session, or null: nothing to say, and the session isn't woken. */
@@ -242,10 +237,17 @@ if (cmd === 'hook') {
   }
   try {
     const r = await api('/calls');
-    const open = r.calls.filter((c) => c.state !== 'applied');
+    const open = r.calls.filter((c) => c.state !== 'applied' && c.state !== 'withdrawn');
     // What arrived on them while no session was open comes through `feed watch`, which wakes the session.
     if (open.length) {
-      const lines = ["This repo's open calls in Feed:", ...open.map((c) => `- #${c.id} "${c.title}": ${c.state}. ${c.ball}.`)];
+      // How long it's waited, when the server says it (Feed 0.11 and later): a forgotten call shows.
+      const since = (c) => [c.waiting ?? c.state, c.asked && `asked ${c.asked}`].filter(Boolean).join(', ');
+      const lines = [
+        "This repo's open calls in Feed:",
+        ...open.map((c) => `- #${c.id} "${c.title}": ${since(c)}. ${c.ball}.`),
+        // Only a call the CPO hasn't decided yet can be withdrawn.
+        ...(open.some((c) => !c.decision) ? ['One that no longer stands: withdraw it with feed_withdraw.'] : []),
+      ];
       console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: lines.join('\n') } }));
     }
   } catch {}

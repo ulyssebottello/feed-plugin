@@ -5,7 +5,7 @@ description: Bring a product call to the CPO through Feed, as a card they decide
 
 # Feed: product calls go to the CPO
 
-The CPO is the product lead who decides product calls for the team. You bring them a call as a card: the question, 2 or 3 options, your pick and what it costs. They read it in under a minute and press Enter. Feed checks the card when you send it; nobody rewrites it after you.
+The CPO is the product lead who decides product calls for the team. You bring them a call as a card: its type, the question, the one fact that decides, 2 or 3 options, your pick and what it costs. They read it in ten seconds and press Enter. Feed checks the card when you send it; nobody rewrites it after you.
 
 ## When to bring a call
 
@@ -20,73 +20,69 @@ Questions only your user can answer: ask your user, not the CPO.
 
 **One question per call.** Two decisions (where the prompt goes, and what it says) are two calls: bring the second once the first is decided, since its answer may change it.
 
+## Tell your user
+
+Your user's name is on every card you bring: they should never learn from their CPO what you asked. Once `feed_ask` answers, tell them in one line what you asked and the call's number, then carry on. When a decision comes in, tell them in one line too, as you apply it. They can ask you to withdraw a call.
+
+## Pick the type
+
+| `type` | The question | Takes | Its page |
+| --- | --- | --- | --- |
+| `intent` | What should the product do in this case, or which way do we go? | A case the spec doesn't settle, two sources that disagree, a roadmap or strategy trade-off. | [references/intent.md](references/intent.md) |
+| `design` | How do we show it, how does it flow? Judged by looking. | A screen, a component, a flow, motion. Words judged inside a screen, a campaign visual, a video. | [references/design.md](references/design.md) |
+| `text` | Which words, when they're read on their own? | A name, a tagline, a release note, a help page. | [references/text.md](references/text.md) |
+| `data` | A figure moved: how do we react? | A curve that dropped, a funnel that leaks, an A/B test, a goal and its guardrails. | [references/data.md](references/data.md) |
+| `question` | Nothing to pick: you need an answer. | Closed (2 or 3 answers) or open (a free answer). | [references/question.md](references/question.md) |
+
+Words people read in a screen are `design`, not `text`.
+
+**Once you know the type, read its page before you write the card**: what its proof says, its visual, what goes on the back, and an example Feed accepts. A design card reaches the CPO only once each option has its mockup, and the baseline too: how to make them is on its page.
+
 ## The card (`feed_ask`)
 
-Send `agent_name` (one or two words on what you work on, the same for the whole session), the `card`, and `links` to the files involved. The CPO reads the card in this order:
+Send `agent_name` (one or two words on what you work on, the same for the whole session) and the `card`. The CPO reads it top to bottom:
 
 | Field | What goes in | At most |
 | --- | --- | --- |
-| `title` | The question as a choice between the options. Never a yes/no. | 64 characters |
-| `tldr` | Your goal, or the situation that raises the call. Never the method. | 160 |
-| `options` | 2 or 3. What ships today first (`today: true`), then your strongest one or two alternatives. Each: `id`, `label` (a name, not a sentence), `detail` (one sentence, same turn of phrase for all). | label 28, detail 64 |
-| `recommendation` | `optionId` of your pick; `tradeoff`: what it gets and gives up, read after its name; `confidence` from 0 to 1; `basis`: what it rests on. | tradeoff 120, basis 160 |
-| `judgment` | Why it's for the CPO: `taste`, `tradeoff`, `precedent`, `unclear` or `context`, and why in a few words. | why 90 |
-| `reversible` | Whether it's easy to undo once shipped. If not: `undoWhy`, and `wrongIf`. | 60, 140 |
-| `urgent` | Only if waiting costs something now: then `stake`, what it costs. | 60 |
-| `gap` | What you couldn't check, in one line. | 120 |
-| `kind` | `ui`, `motion`, `copy`, `data`, `experiment`, `strategy`, `prioritization`, `marketing` or `knowledge`. | |
+| `type` | One of the five above. | |
+| `title` | The question, as a choice between the options. Never a yes/no. | 64 characters |
+| `proof` | The one fact that decides, with its figure. The other figures go in `details`. | 160 |
+| `links` | Full URLs: the Claude artifact, the PR, the issue, the Figma file. Shown as chips under the proof. | 5 |
+| `baseline` | What ships today, shown apart, for reference. Never an option. Intent and design: `label` and `detail`. Text: `text`. | 28, 64, 280 |
+| `visual` | The type's picture: see its page. | |
+| `options` | 2 or 3. Each: `id`, `label` (a name, not a sentence), `detail` (what happens if it's picked, the same turn of phrase for all), `action` (the button: a verb and its object). A text card has `text` instead of `detail`. A question has none. | label 28, detail 64, text 280, action 40 |
+| `answers` | A closed question only: 2 or 3 short answers. | 28 each |
+| `recommendation` | `optionId` of your pick, `tradeoff` (what it costs, then what it gets: "Less A than Y, but B"), `confidence` from 0 to 1. A question has none. | tradeoff 120 |
+| `flag` | One at most, none when all is normal: `irreversible` (then `wrongIf`), `blocking` (you wait on it to go on) or `urgent` (waiting costs something). With `why`. | why 60 |
+| `wrongIf` | What would make us look again, measurable and dated. Required when irreversible. | 140 |
+| `due` | When it's needed, and for what: "Thursday, for planning". | 40 |
+| `details` | The back of the card: the other figures, the effort, the sample, where it'll be read. | 5 lines of 140 |
+| `judgment` | Why it's for the CPO: `taste`, `tradeoff`, `precedent`, `unclear` or `context`, and `why` in a few words. | why 90 |
 
-```json
-{
-  "kind": "ui",
-  "title": "Onboarding checklist: banner, side panel or modal?",
-  "tldr": "New accounts leave setup halfway. The goal: they finish it on their first visit.",
-  "options": [
-    { "id": "banner", "label": "Today: top banner", "detail": "A thin banner above the page, dismissable.", "today": true },
-    { "id": "panel", "label": "Side panel", "detail": "The checklist stays open on the right while they work." },
-    { "id": "modal", "label": "Modal", "detail": "The checklist opens over the page on first visit." }
-  ],
-  "recommendation": {
-    "optionId": "panel",
-    "tradeoff": "Less visible than a modal, but it never blocks the work.",
-    "basis": "The setup funnel, and the three mockups side by side",
-    "confidence": 0.7
-  },
-  "judgment": { "kind": "taste", "why": "How pushy onboarding should feel" },
-  "reversible": true
-}
-```
+Confidence: 0.75 and up reads "confident", 0.6 to 0.75 "fairly sure", below "unsure". Be honest.
 
-A call that's hard to undo adds what would make us revisit, set now: `"reversible": false, "undoWhy": "Changes what existing customers pay", "wrongIf": "Upgrades under 3% by March 31: back to the old price for new accounts"`.
+### Rules every card follows
 
-### How to think it
+- **2 or 3 options, never 1, never 4.** What ships today doesn't count: it's the `baseline`, shown apart. Keeping things as they are is an option only when it's a real choice, like letting a test run: then name it by what it does ("Run one more week").
+- **One figure in the proof.** The one that decides. The others wait on the back, in `details`.
+- **Real options.** The one or two you'd actually ship, each with its edge: never a mix made to please everyone. If two are even, say so in the tradeoff, and what would tip it.
+- **Plain words.** The CPO doesn't read the code: no file names, keys or shorthand on the card.
+- **Links.** Paste the URLs in `links`, nothing more: Feed recognizes a Claude artifact, a GitHub PR or issue, a Linear issue, a Figma file. **A Claude artifact only opens for the CPO if it's shared with the organization**: when you link one, remind your user to share it.
+- **Enough, not everything.** Send it once what's missing wouldn't change your pick.
 
-- **Your real question.** The one you're stuck on, as a choice. Don't widen it to look thorough.
-- **Real options.** Today's, then the one or two you'd actually ship. Each keeps its edge: never a mix made to please everyone.
-- **Your goal is the compass.** Judge each option on it, and say in the tradeoff what tips your pick. If two are even, say so, and what would decide it.
-- **Enough, not everything.** Send it once what's missing wouldn't change your pick; put the rest in `gap`.
-- **Plain words.** The CPO doesn't read the code: no file names, keys or shorthand on the card. Figures go in `basis`.
+## When Feed sends errors back
 
-### When Feed sends errors back
-
-Feed checks the card as you send it. If something doesn't hold (a title too long, no option marked today, a missing `wrongIf`), `feed_ask` answers with the list. Fix each one and send the card again, at once.
-
-## Design calls: a mockup per option (`feed_mockups`)
-
-A `ui` or `motion` call is decided by looking: the card reaches the CPO once each option has its mockup, today's included. Send them with `feed_mockups` right after `feed_ask`, without waiting to be asked:
-
-- **One self-contained HTML page per option**: styles and script inline, no other files, no network (Google Fonts are fine). Or a picture (PNG, JPG, SVG) when you have one.
-- **`option`**: the id of the option it shows, as on the card. `name`: the option's label.
-- **Today's screen included**, as it ships, so the others read against it.
-- **Framed on what changes**: only the part of the screen where the options differ, at real size, with just enough around it to place it. For a pay button on long carts: the bottom of the cart with its total and the button, not the whole checkout.
-- **The same frame for all** (`width`/`height`, about 900×500 unless the change needs more), with real labels and real content.
-- **Drawn in the state to judge**: the card's picture is taken as the page loads, unscrolled, nothing clicked. Interactive states (folded, empty, error) can be buttons on the page; the CPO opens each one full size.
-
-A link to a prototype or an artifact is welcome as `prototype_url`, never instead of the mockups.
+Feed checks the card as you send it, and answers with every error at once: a title too long, a baseline sent as an option, a design card without its visual, a missing `wrongIf`. Fix each one and send the card again, at once.
 
 ## Until the CPO decides: keep the card true
 
-A call stays open until the CPO decides. If something changes (a figure was wrong, an option moved, your answer to the CPO changes the picture), send the card again in full with `feed_ask` and its `call_id`, and new mockups with `feed_mockups`. The CPO's card is replaced, comes back on top of their feed, and is marked as updated. A word that changes nothing on the card goes in `feed_reply`.
+A call stays open until the CPO decides. **As soon as the card is no longer true** (a figure was wrong, an option moved, your answer to the CPO changes the picture), send it again in full with `feed_ask` and its `call_id`, and new mockups with `feed_mockups`. The CPO's card is replaced, comes back on top of their feed, marked as updated, and its back says what changed and when. A word that changes nothing on the card goes in `feed_reply`.
+
+## When a call no longer stands
+
+Your user settled it, the work moved, another call replaces it: withdraw it with `feed_withdraw`, and say why in a few words ("Settled with Léa: we keep the banner"). The CPO reads the reason, and the card leaves their feed. Once the CPO has decided, it can't be withdrawn: say so with `feed_reply`.
+
+`feed_status` says when you asked, how long the card has been with the CPO, and when it's needed: a call waiting long past its `due` is worth a word to your user.
 
 ## When Feed wakes you
 

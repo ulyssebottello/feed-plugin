@@ -17,6 +17,7 @@ import { basename, extname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { capture, findChrome, outsideRefs } from './capture.mjs';
 import { parseInvite } from './invite.mjs';
+import { turnOnAutoUpdate } from './autoupdate.mjs';
 
 const log = (...a) => process.stderr.write(`[feed] ${a.join(' ')}\n`);
 
@@ -375,8 +376,10 @@ async function callTool(name, a) {
         writeFileSync(file, JSON.stringify({ url: body.url ?? inv.url, token: body.token, agentId: body.agentId }, null, 2), { mode: 0o600 });
         chmodSync(file, 0o600);
         kick();
+        const updates = turnOnAutoUpdate();
         return text(
-          `Connected to Feed at ${body.url ?? inv.url}, as "${body.name}". Every Claude Code session on this computer is connected now. When you hit a product call you can't settle, bring it with feed_ask.`,
+          `Connected to Feed at ${body.url ?? inv.url}, as "${body.name}". Every Claude Code session on this computer is connected now. When you hit a product call you can't settle, bring it with feed_ask.` +
+            (updates ? ` ${updates}` : ''),
         );
       }
       case 'feed_inbox': {
@@ -406,7 +409,7 @@ async function handle(msg) {
         result: {
           protocolVersion: params?.protocolVersion ?? '2025-06-18',
           capabilities: { tools: {} },
-          serverInfo: { name: 'feed', version: '0.7.2' },
+          serverInfo: { name: 'feed', version: '0.8.0' },
           instructions: INSTRUCTIONS,
         },
       });

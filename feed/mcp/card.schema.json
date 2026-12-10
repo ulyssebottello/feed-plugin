@@ -828,6 +828,39 @@
       ],
       "additionalProperties": false,
       "description": "Why this is for the CPO and not for you, and why in a few words."
+    },
+    "stack": {
+      "description": "Several calls on one subject that can each be decided without the others: the same stack on each card, and the CPO takes them back to back. A call alone, or one that depends on another: none.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "description": "The subject, in two or three words: \"CSV import\". The same on each card of the stack."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 140,
+          "description": "Where the subject stands, and what these calls unlock, in one sentence."
+        },
+        "settled": {
+          "description": "What is already decided on this subject, outside Feed: \"Max file: 10 MB\".",
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 40
+          }
+        }
+      },
+      "required": [
+        "title",
+        "summary"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

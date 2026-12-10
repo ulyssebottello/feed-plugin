@@ -20,7 +20,7 @@ Each option is shown by its mockup, side by side; the baseline's mockup beside t
 
 ## The mockups
 
-**The card waits for all its mockups**, the baseline's included: it reaches the CPO once each one is in. Send them with `feed_mockups` right after `feed_ask`, without waiting to be asked:
+**The card waits for all its mockups**, and the baseline's when it has one: it reaches the CPO once each one is in. Nothing ships today (a new screen): no baseline, and no mockup for it. Send them with `feed_mockups` right after `feed_ask`, without waiting to be asked:
 
 ```json
 {

@@ -152,7 +152,7 @@ async function api(path, init = {}) {
 
 const INSTRUCTIONS = `Feed connects you to the CPO, the product lead who decides product calls for the team: product design (UX directions, key flows, design-system exceptions), product marketing (positioning, messages, naming), growth (experiments, funnel, pricing) and strategy (roadmap trade-offs). Technical choices, bugs and architecture are not for the CPO: decide those yourself.
 
-When you hit a product call you can't settle from the code, the docs or a clear rule, bring it with feed_ask instead of guessing, then carry on with other work: don't block on it. You write the card the CPO decides on yourself, as the feed skill says: its type (intent, design, text, data or question), the question, the one fact that decides, 2 or 3 options, your pick and what it costs. What ships today is shown apart, as the baseline: it's never an option. Feed checks the card at once: if something doesn't hold, all the errors come back in feed_ask's answer; fix them and send it again. Two decisions are two calls: the second once the first is decided.
+When you hit a product call you can't settle from the code, the docs or a clear rule, bring it with feed_ask instead of guessing, then carry on with other work: don't block on it. You write the card the CPO decides on yourself, as the feed skill says: its type (intent, design, text, data or question), the question, the one fact that decides, 2 or 3 options, your pick and what it costs. What ships today is shown apart, as the baseline: it's never an option. Feed checks the card at once: if something doesn't hold, all the errors come back in feed_ask's answer; fix them and send it again. Two decisions are two calls. If one depends on the other's answer, bring the second once the first is decided. If they don't (several decisions on one subject), bring them together as a stack: the same stack on each card, and the CPO takes them back to back.
 
 A design call (a screen, a component, a flow, motion, a campaign visual, a video) is decided by looking: it doesn't reach the CPO until each option has its mockup, and the baseline too when there is one. Make one self-contained HTML page per option (styles and script inline, no other files), all in the same frame, and send them with feed_mockups right after feed_ask, each with option set to its option's id, or to "baseline" for what ships today. The CPO sees them side by side in the card and opens them full size. A link to a prototype or an artifact is welcome on top (prototype_url, or the card's links), never instead.
 
@@ -435,7 +435,7 @@ async function handle(msg) {
         result: {
           protocolVersion: params?.protocolVersion ?? '2025-06-18',
           capabilities: { tools: {} },
-          serverInfo: { name: 'feed', version: '0.12.0' },
+          serverInfo: { name: 'feed', version: '0.13.0' },
           instructions: INSTRUCTIONS,
         },
       });

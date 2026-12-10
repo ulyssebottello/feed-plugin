@@ -18,7 +18,10 @@ The CPO is the product lead who decides product calls for the team. You bring th
 
 Questions only your user can answer: ask your user, not the CPO.
 
-**One question per call.** Two decisions (where the prompt goes, and what it says) are two calls: bring the second once the first is decided, since its answer may change it.
+**One question per call.** Two decisions (where the prompt goes, and what it says) are two calls. How they go up depends on whether one changes the other:
+
+- **One depends on the other's answer**: bring the second once the first is decided, since that answer may change it.
+- **They don't** (several decisions on one subject, each decidable on its own): bring them together as a **stack**, with the same `stack` on each card. The CPO takes them back to back, after a card that says where the subject stands. How: [references/stack.md](references/stack.md).
 
 ## Tell your user
 
@@ -58,6 +61,7 @@ Send `agent_name` (one or two words on what you work on, the same for the whole 
 | `due` | When it's needed, and for what: "Thursday, for planning". | 40 |
 | `details` | The back of the card: the other figures, the effort, the sample, where it'll be read. | 5 lines of 140 |
 | `judgment` | Why it's for the CPO: `taste`, `tradeoff`, `precedent`, `unclear` or `context`, and `why` in a few words. | why 90 |
+| `stack` | Only for several calls on one subject, each decided on its own: the same `title`, `summary` and `settled` on each card. See [references/stack.md](references/stack.md). | title 40, summary 140, settled 4 of 40 |
 
 Confidence: 0.75 and up reads "confident", 0.6 to 0.75 "fairly sure", below "unsure". Be honest.
 

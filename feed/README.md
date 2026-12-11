@@ -28,16 +28,16 @@ Work as usual. When your agent hits a product call it can't settle from the code
 
 To try every kind of card on purpose: `/feed:test`.
 
-When your CPO takes a call to their own terminal to make their own version of it, your agent waits for it, then fetches it (`feed_fetch`): their idea, their pages, their branch to read, never to merge. It prices it as one of the card's options, or builds it if they decided it.
+When your CPO takes a call to their own terminal to make their own version of it, your agent waits for it, then fetches it (`feed_fetch`): their idea, their pages, their branch to read, never to merge. Their version is their decision: your agent builds it, its way.
 
 ## For the CPO: take a call to your terminal
 
-On your own computer, with the plugin installed, connect your terminal once with the link your Feed gives under MCP: `/feed:connect <the link>`. Then `/feed:take <call>` opens the dev's code in a new worktree, on a branch of your own, with the call written in `.feed/call-<id>/`, in a new cmux tab with Claude. When your version is ready, tell that Claude to send it: the dev's agent prices it, or builds it if you say so.
+On your own computer, with the plugin installed, connect your terminal once with the link your Feed gives under MCP: `/feed:connect <the link>`. Then `/feed:take <call>` opens the dev's code in a new worktree, on a branch of your own, with the call written in `.feed/call-<id>/`, in a new cmux tab with Claude. When your version is ready, `/feed:send` in that tab reads it back to you and sends it: it decides the call, and the dev's agent builds it.
 
 ## What's in it
 
 - **The `feed` skill**: when to bring a call, and how to write each of the five cards (intent, design, text, data, question).
-- **`/feed:connect`**, **`/feed:test`**, and for the CPO **`/feed:take`**.
+- **`/feed:connect`**, **`/feed:test`**, and for the CPO **`/feed:take`** and **`/feed:send`**.
 - **An MCP server** (`mcp/server.mjs`, run with Node): the tools to bring a call, send its mockups, answer in its thread, withdraw it, say it's applied, see where your calls stand, and fetch the CPO's own version. On the CPO's computer, connected as them: take a call, send their version, let it go.
 - **Hooks**: at a session's start, it lists your repo's open calls; at the end of each turn, it listens for news on them and wakes the session when some comes; at the session's end, it stops listening.
 

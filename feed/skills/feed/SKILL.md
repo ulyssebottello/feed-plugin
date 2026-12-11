@@ -1,6 +1,6 @@
 ---
 name: feed
-description: Bring a product call to the CPO through Feed, as a card they decide in seconds, and act when Feed wakes you. Use when you hit a product question you can't settle from the code, the docs or a clear rule (a UX direction, copy, an onboarding or pricing choice, an experiment to launch or stop, a roadmap trade-off), and whenever Feed wakes you with a <feed> message.
+description: Bring a product call to the CPO through Feed, as a card they decide in seconds, and act when Feed wakes you. Use when you hit a product question you can't settle from the code, the docs or a clear rule (a UX direction, copy, an onboarding or pricing choice, an experiment to launch or stop, a roadmap trade-off), and whenever Feed wakes you with a <feed> message. Not for the CPO's own version of a call they took to their terminal: that's the send skill.
 ---
 
 # Feed: product calls go to the CPO
@@ -100,9 +100,8 @@ Feed wakes this session with a background notification, "Message from Feed: …"
 | `withdrawn` | The CPO took the decision back. Don't apply it; undo what you started; wait. |
 | `taken` | The CPO took the call to their own terminal, to make their own version of it. Don't send the card or mockups again until it comes: Feed refuses them. Carry on with other work, and tell your user in one line. |
 | `dropped` | The CPO let it go: no version of theirs. The card stands as it is. |
-| `counter` | The CPO sent their own version for you to price. `feed_fetch` it, then send the card again with it as option `cpo`, priced: [references/counter.md](references/counter.md). |
 
-A `decision` on the CPO's own version ("their own version") is built your way, with their pages and branch as the reference, never merged: `feed_fetch` gets them first.
+Their version comes as a `decision` ("their own version"): build it your way, with their pages and branch as the reference, never merged. `feed_fetch` writes them in `.feed/call-<id>/cpo/` in your repo and fetches their branch (`git diff HEAD...origin/<their branch>`) first. If building it shows a real problem (a hidden cost, a clash with something else), say so with `feed_reply` instead of applying it blindly.
 
 Always pass the `call_id` from the tag.
 

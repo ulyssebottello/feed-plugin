@@ -249,7 +249,7 @@ Work with them as they ask: the concept, the screens, other pages if it takes th
 
 ## Sending it
 
-When they say to send it, read back what goes (the name, the idea, what it touches, the pages, the branch and whether it's pushed), then call \`feed_counter\` with call_id "${id}" and their words in \`cpo_said\`. By default the dev's agent prices it: the card comes back with their version as an option, and they decide. If they say to just build it, mode "do": it's decided as it is. If they give up on it, \`feed_drop\`.
+When they say to send it (they may type \`/feed:send\`), do as the send skill says: read back what goes (the name, the idea, what it touches, the pages, the branch and whether it's pushed), then call \`feed_counter\` with call_id "${id}" and their words in \`cpo_said\`. Sending it decides the call: the dev's agent builds it, their way, with these pages and this branch as the reference. If they give up on it, \`feed_drop\`.
 `;
 }
 
@@ -317,16 +317,14 @@ export function writeCounter(here, id, v) {
     v.concept,
     '',
     ...(v.touches?.length ? ['It also touches:', ...v.touches.map((t) => `- ${t}`), ''] : []),
-    ...(files.length ? ['Their pages (the first goes on the option):', ...files.map((f) => `- ${f}`), ''] : []),
+    ...(files.length ? ['Their pages (the first is the one shown):', ...files.map((f) => `- ${f}`), ''] : []),
     ...(v.branch
       ? [
           `Their branch: \`${v.branch.name}\`${v.branch.commit ? ` at ${v.branch.commit.slice(0, 7)}` : ''}${fetched ? `, fetched: \`git diff HEAD...origin/${v.branch.name}\`` : ', not fetched here'}. A reference: never merge it.`,
           '',
         ]
       : []),
-    v.mode === 'do'
-      ? 'Decided: build it your way, with their pages and branch as the reference.'
-      : `To price: send the card again in full (feed_ask with call_id "${id}"), with their version as an option, id "${v.option ?? 'cpo'}", named "${v.name}": what it does, and what it costs.`,
+    'Decided: build it your way, with their pages and branch as the reference.',
   ];
   writeFileSync(join(dir, 'README.md'), `${lines.join('\n')}\n`);
   return { dir, files, fetched };

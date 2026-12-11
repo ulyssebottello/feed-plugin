@@ -9,4 +9,4 @@ Take Feed call "$ARGUMENTS" to my terminal: call the `feed_take` tool with call_
 
 If it says it can't find the repo, ask me where my clone is (or where to clone it), then call it again with what I say.
 
-Then tell me in a line or two what it answered. Do nothing else.
+Then tell me in a line or two what it answered: where the call opened, and that `/feed:send`, in that tab, sends my version once it's ready. Do nothing else.

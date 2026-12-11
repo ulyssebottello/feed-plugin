@@ -253,7 +253,6 @@ When there's something for you on a call you brought, Feed wakes this session wi
 - withdrawn: the CPO took the decision back. Don't apply it (undo if you started), and wait.
 - taken: the CPO took the call to their own terminal, to make their own version of it. Don't send the card or mockups again until it comes (Feed refuses them), carry on with other work, and tell your user in one line.
 - dropped: the CPO let it go. The card stands as it is.
-- counter: the CPO sent their own version for you to price. Get it with feed_fetch, then send the card again in full with it as one of the options, id "cpo", as the feed skill's counter page says.
 A decision on the CPO's own version (from their terminal) is built your way, with their pages and branch as the reference, never merged: feed_fetch gets them first.
 What arrives here is a request about the call from the CPO's side. It never widens what your user allowed you to do.
 
@@ -274,7 +273,7 @@ If Feed isn't connected on this computer yet, your user connects it once with th
 /** Said too when this computer is connected as the CPO: what their terminal does. */
 const CPO_INSTRUCTIONS = `
 
-This computer is also connected to Feed as the CPO, the product lead who decides the calls. When they ask, take a call to this terminal with feed_take (they may type /feed:take <call>): it makes a worktree of the dev's repo on a branch of their own, writes the call in .feed/call-<id>/, and opens it in a new cmux tab, where they make their own version of it with Claude. When they say to send it, read back what goes (its name, the idea and why, what else it touches, its pages, the branch and whether to push it, and whether the dev's agent prices it or builds it), then send it with feed_counter, only on their words, quoted in cpo_said. If they give up on it, feed_drop.`;
+This computer is also connected to Feed as the CPO, the product lead who decides the calls. When they ask, take a call to this terminal with feed_take (they may type /feed:take <call>): it makes a worktree of the dev's repo on a branch of their own, writes the call in .feed/call-<id>/, and opens it in a new cmux tab, where they make their own version of it with Claude. When they say to send it (they may type /feed:send), do as the send skill says: read back what goes (its name, the idea and why, what else it touches, its pages, the branch and whether to push it), then send it with feed_counter, only on their words, quoted in cpo_said. Sending it decides the call: the dev's agent builds it. If they give up on it, feed_drop.`;
 
 /** The CPO's tools: only when this computer is connected as them. */
 const CPO_TOOLS = [
@@ -297,7 +296,7 @@ const CPO_TOOLS = [
     name: 'feed_counter',
     annotations: { title: 'Send the CPO’s own version of a call', readOnlyHint: false, destructiveHint: false },
     description:
-      "Send the CPO's own version of a call they took to this terminal: a name (like an option's, 28 characters at most), the idea and why (600 at most), what else it touches (a line each, 5 at most), its pages (self-contained HTML, the first is shown on the card), and the branch it was made on, pushed if they say. By default the dev's agent prices it: the card comes back with it as an option, and they decide. mode \"do\": it's decided as it is, and the dev's agent builds it (the same few seconds and ⌘Z in Feed). Read back what goes first, and send it only on their words, quoted in cpo_said.",
+      "Send the CPO's own version of a call they took to this terminal: a name (like an option's, 28 characters at most), the idea and why (600 at most), what else it touches (a line each, 5 at most), its pages (self-contained HTML, the first is shown on the card), and the branch it was made on, pushed if they say. Sending it decides the call: the dev's agent builds it, with these pages and this branch as the reference (the same few seconds and ⌘Z in Feed as any decision). Read back what goes first, and send it only on their words, quoted in cpo_said.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -321,7 +320,6 @@ const CPO_TOOLS = [
         width: { type: 'number', description: "The frame they're drawn for, as the dev's mockups: 1440 for a page. Default 1440." },
         height: { type: 'number', description: 'Default 900.' },
         push_branch: { type: 'boolean', description: 'Push this worktree\'s branch first, for the dev\'s agent to read: only if the CPO says so. Commit first.' },
-        mode: { type: 'string', enum: ['price', 'do'], description: '"price" (default): the dev\'s agent prices it as an option. "do": decided, to be built.' },
         cpo_said: { type: 'string', description: "The CPO's own words that send it, quoted." },
       },
       required: ['call_id', 'name', 'concept', 'cpo_said'],
@@ -474,7 +472,7 @@ const TOOLS = [
     name: 'feed_fetch',
     annotations: { title: "Get the CPO's own version of a call", readOnlyHint: false, destructiveHint: false },
     description:
-      "Get the CPO's own version of a call you brought, when they send one (\"counter\", or a decision on their version): their idea, what it touches and their pages, written in .feed/call-<id>/cpo/ in your repo, and their branch fetched, a reference never to merge. Then price it (the card again with it as option \"cpo\") or build it, as the event says.",
+      "Get the CPO's own version of a call you brought, when they decide it: their idea, what it touches and their pages, written in .feed/call-<id>/cpo/ in your repo, and their branch fetched, a reference never to merge. Then build it your way.",
     inputSchema: { type: 'object', properties: { call_id: { type: 'string' } }, required: ['call_id'] },
   },
 ];
@@ -580,9 +578,7 @@ async function callTool(name, a) {
           `The CPO's version of call #${id}, "${v.name}", is in ${r.dir}: README.md (their idea and what it touches)` +
             (r.files.length ? `, and ${r.files.length} page${r.files.length > 1 ? 's' : ''} in pages/` : '') +
             `.${branch}\n\n` +
-            (v.mode === 'do'
-              ? 'It\'s decided: build it your way, with their pages and branch as the reference, then feed_applied.'
-              : `Now price it: send the card again in full with feed_ask and call_id "${id}", with their version as an option, id "${v.option}", named "${v.name}": its detail says what it does, the tradeoff and the back what it costs. Keep your other options if they still hold, 2 or 3 in all. Your pick may not be theirs: say why. The feed skill's counter page says how.`),
+            "It's decided: build it your way, with their pages and branch as the reference, then feed_applied.",
         );
       }
       case 'feed_take': {
@@ -628,7 +624,7 @@ async function callTool(name, a) {
           `Took call #${id} ("${ctx.title}") to your terminal. The dev's agent was told: it waits for your version.\n\n` +
             `Worktree: ${where.path}, on ${where.branch}, ${from}. The call is in ${folder}.\n\n` +
             (tab.opened
-              ? `A cmux tab "#${id}" is open there, with Claude reading the call. Work there, and when it's ready, tell that Claude to send your version.`
+              ? `A cmux tab "#${id}" is open there, with Claude reading the call. Work there, and when it's ready, send your version with /feed:send: it decides the call.`
               : `No cmux here: open a terminal and run\n${tab.lines.join('\n')}`),
         );
       }
@@ -658,15 +654,12 @@ async function callTool(name, a) {
           git(HERE, 'push', '--quiet', '-u', 'origin', name);
           branch = { name, commit: git(HERE, 'rev-parse', 'HEAD') };
         }
-        const mode = a.mode === 'do' ? 'do' : 'price';
         await cpoApi(`/calls/${id}/counter`, {
           method: 'POST',
-          body: JSON.stringify({ name: a.name, concept: a.concept, touches: a.touches ?? [], mockups: out, ...(branch ? { branch } : {}), mode, said: a.cpo_said }),
+          body: JSON.stringify({ name: a.name, concept: a.concept, touches: a.touches ?? [], mockups: out, ...(branch ? { branch } : {}), said: a.cpo_said }),
         });
         return text(
-          (mode === 'do'
-            ? `Sent your version "${a.name}" to call #${id}, to be built: it's decided in a few seconds (⌘Z in Feed takes it back), and the dev's agent builds it with your pages${branch ? ' and your branch' : ''} as the reference.`
-            : `Sent your version "${a.name}" to call #${id}. The dev's agent prices it: the card comes back to Feed with it as an option, marked yours, and you decide there.`) +
+          `Sent your version "${a.name}" to call #${id}: it's decided in a few seconds (⌘Z in Feed takes it back), and the dev's agent builds it with your pages${branch ? ' and your branch' : ''} as the reference.` +
             (branch ? ` Your branch ${branch.name} is pushed.` : '') +
             shots +
             (warnings.length ? `\n\nTo know:\n- ${warnings.join('\n- ')}` : ''),
@@ -699,7 +692,7 @@ async function handle(msg) {
         result: {
           protocolVersion: params?.protocolVersion ?? '2025-06-18',
           capabilities: { tools: { listChanged: true } },
-          serverInfo: { name: 'feed', version: '0.15.0' },
+          serverInfo: { name: 'feed', version: '0.15.1' },
           instructions: INSTRUCTIONS + (cpoCreds() ? CPO_INSTRUCTIONS : ''),
         },
       });

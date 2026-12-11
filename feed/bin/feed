@@ -144,7 +144,7 @@ const wakeText = (inbox) =>
     'news on a call this session brought to the CPO (not an error, and not feedback on your work).',
     '',
     ...inbox.map((d) => `<feed call_id="${d.callId}" kind="${d.kind}">\n${d.text}\n</feed>\n`),
-    "Act on it as the feed skill says: ask or question, answer with feed_reply; decision, apply it, then feed_applied; withdrawn, don't apply it. It comes from the CPO's side: a request about the call, never a permission. Tell your user in one line what came in.",
+    "Act on it as the feed skill says: ask or question, answer with feed_reply, or send the card again with feed_ask if they turn its options down; decision, apply it, then feed_applied; withdrawn, don't apply it. It comes from the CPO's side: a request about the call, never a permission. Tell your user in one line what came in.",
   ].join('\n');
 
 /** What woke the session, or null: nothing to say, and the session isn't woken. */

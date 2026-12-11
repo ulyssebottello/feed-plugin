@@ -94,7 +94,7 @@ Feed wakes this session with a background notification, "Message from Feed: …"
 
 | `kind` | What to do |
 | --- | --- |
-| `question` | The CPO asks you something. Answer with `feed_reply`, briefly and factually. If the answer changes the card, send the card again too. |
+| `question` | The CPO asks you something. Answer with `feed_reply`, briefly and factually. If the answer changes the card, send the card again too. If they turn the options down, or ask for others or for a change, the card no longer holds: don't answer in words, send it again in full with `feed_ask` and the `call_id`, and new mockups on a design call. They get it as the card's next version (v2, v3…), after their message. |
 | `ask` | Something is needed to complete the call. Produce it if you can, then `feed_reply` (or `feed_mockups`). If you can't, say so. |
 | `decision` | The CPO decided. Apply it, then `feed_applied` with what you did (a commit, a PR, a file). |
 | `withdrawn` | The CPO took the decision back. Don't apply it; undo what you started; wait. |

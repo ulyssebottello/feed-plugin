@@ -159,7 +159,7 @@ A design call (a screen, a component, a flow, motion, a campaign visual, a video
 A call stays open until the CPO decides, and the card is yours to keep true. As soon as it no longer is (a figure was wrong, an option moved, the CPO's question changes the picture), send the card again in full with feed_ask and its call_id, and new mockups with feed_mockups. The CPO's card is replaced, comes back on top of their feed, marked as updated, and its back says what changed.
 
 When there's something for you on a call you brought, Feed wakes this session with a background notification, "Message from Feed: …", holding <feed call_id="…" kind="…">…</feed>. It isn't your user and it isn't an error. Kinds:
-- question: the CPO asks you something about the call. Answer with feed_reply, passing the call_id, briefly and factually. If your answer changes the card, send the card again too.
+- question: the CPO asks you something about the call. Answer with feed_reply, passing the call_id, briefly and factually. If your answer changes the card, send the card again too. If they turn the options down, or ask for others or for a change, send the card again in full with feed_ask and the call_id (new mockups on a design call): they get it as the card's next version, after their message.
 - ask: something needed to complete the call. Produce it if you can, and answer with feed_reply.
 - decision: the CPO decided. Apply it in the code, then call feed_applied with what you did.
 - withdrawn: the CPO took the decision back. Don't apply it (undo if you started), and wait.
@@ -435,7 +435,7 @@ async function handle(msg) {
         result: {
           protocolVersion: params?.protocolVersion ?? '2025-06-18',
           capabilities: { tools: {} },
-          serverInfo: { name: 'feed', version: '0.13.0' },
+          serverInfo: { name: 'feed', version: '0.14.0' },
           instructions: INSTRUCTIONS,
         },
       });

@@ -98,6 +98,11 @@ Feed wakes this session with a background notification, "Message from Feed: …"
 | `ask` | Something is needed to complete the call. Produce it if you can, then `feed_reply` (or `feed_mockups`). If you can't, say so. |
 | `decision` | The CPO decided. Apply it, then `feed_applied` with what you did (a commit, a PR, a file). |
 | `withdrawn` | The CPO took the decision back. Don't apply it; undo what you started; wait. |
+| `taken` | The CPO took the call to their own terminal, to make their own version of it. Don't send the card or mockups again until it comes: Feed refuses them. Carry on with other work, and tell your user in one line. |
+| `dropped` | The CPO let it go: no version of theirs. The card stands as it is. |
+| `counter` | The CPO sent their own version for you to price. `feed_fetch` it, then send the card again with it as option `cpo`, priced: [references/counter.md](references/counter.md). |
+
+A `decision` on the CPO's own version ("their own version") is built your way, with their pages and branch as the reference, never merged: `feed_fetch` gets them first.
 
 Always pass the `call_id` from the tag.
 
